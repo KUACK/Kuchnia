@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kuchnia/screens/add_product_screen.dart';
+import 'package:kuchnia/screens/home_screen.dart';
 import 'package:kuchnia/services/open_food_facts_service.dart';
 import 'package:kuchnia/theme/kuchnia_theme.dart';
 import 'package:kuchnia/widgets/app_nav_bar.dart';
@@ -26,6 +27,62 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
     addTearDown(tester.view.resetPhysicalSize);
   }
+
+  test('Start uwzględnia wyłącznie dzisiaj i kolejnych sześć dni', () {
+    final days = <int?>[null, -1, 0, 1, 2, 3, 4, 5, 6, 7, 15];
+    expect(days.where(HomeScreen.isUpcoming), [0, 1, 2, 3, 4, 5, 6]);
+  });
+
+  testWidgets('Spiżarnia: sześć przykładowych pozycji mieści się w 477 dp', (
+    tester,
+  ) async {
+    size(tester, 360);
+    const products = [
+      ('Serek Almette z ziołami (Hochland)', '1 × 150 g', 2),
+      ('Parówki z szynki Naturalnie 100% (Tarczyński)', '1 × 200 g', 15),
+      ('Ser Gouda (Biedronka)', '4 × 250 g', 15),
+      ('Protein Pudding Czekoladowy (Zott)', '1 × 200 g', 26),
+      ('Moutarde extra forte', '1 × 250 g', 52),
+      ('Kalifornijskie pistacje prażone (BakaD’Or)', '1 × 250 g', 52),
+    ];
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: kuchniaTheme(Brightness.light),
+        home: Scaffold(
+          body: SingleChildScrollView(
+            padding: const EdgeInsets.symmetric(horizontal: 20),
+            child: Column(
+              children: [
+                for (final (name, quantity, days) in products) ...[
+                  ProductTile(
+                    dense: true,
+                    name: name,
+                    category: 'Inne',
+                    imageUrl: null,
+                    quantity: quantity,
+                    date: DateTime(2026, 12, 20 + days),
+                    days: days,
+                    isSoon: days <= 3,
+                    onTap: () {},
+                  ),
+                  const Divider(),
+                ],
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    final tiles = find.byType(ProductTile);
+    expect(tiles, findsNWidgets(6));
+    expect(
+      tester.getBottomLeft(tiles.last).dy - tester.getTopLeft(tiles.first).dy,
+      lessThanOrEqualTo(477),
+    );
+    expect(find.text('Za 2 dni'), findsOneWidget);
+    expect(find.text('1 × 150 g · 22.12.2026'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets(
     'Start: przewijanie produktów nie przesuwa liczników i przycisków',
@@ -211,6 +268,7 @@ void main() {
                     days: 2,
                     isSoon: true,
                     featured: featured,
+                    dense: !featured,
                     onTap: featured ? null : () => opened++,
                   ),
               ],
@@ -282,6 +340,7 @@ void main() {
                         ProductTile(
                           name: name,
                           category: 'Inne',
+                          dense: true,
                           imageUrl: null,
                           quantity: '2 × 100 g',
                           date: days == null

@@ -378,6 +378,7 @@ class _PantryScreenState extends State<PantryScreen> {
       ),
       confirmDismiss: (direction) => _handleSwipe(document, direction),
       child: ProductTile(
+        dense: true,
         name: name,
         category: category,
         imageUrl: _imageUrl(data),
@@ -540,7 +541,7 @@ class _PantryScreenState extends State<PantryScreen> {
                 final colors = Theme.of(context).colorScheme;
                 if (index == 0) {
                   return Padding(
-                    padding: const EdgeInsets.only(bottom: 20),
+                    padding: const EdgeInsets.only(bottom: 12),
                     child: Text(
                       'Pozycje: ${products.length} · od najbliższego terminu',
                       style: Theme.of(context).textTheme.bodyMedium!.copyWith(
@@ -561,7 +562,7 @@ class _PantryScreenState extends State<PantryScreen> {
                     child: Column(
                       children: [
                         _buildProduct(products[index - 1]),
-                        if (!last) const Divider(indent: 82, endIndent: 16),
+                        if (!last) const Divider(indent: 66, endIndent: 12),
                       ],
                     ),
                   ),

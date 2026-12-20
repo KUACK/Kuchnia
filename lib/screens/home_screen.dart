@@ -19,6 +19,9 @@ class HomeScreen extends StatefulWidget {
 
   const HomeScreen({super.key, required this.householdId});
 
+  // The seven-day list is independent of the three-day warning threshold.
+  static bool isUpcoming(int? days) => days != null && days >= 0 && days < 7;
+
   @override
   State<HomeScreen> createState() => _HomeScreenState();
 }
@@ -175,7 +178,9 @@ class _HomeScreenState extends State<HomeScreen> {
           final upcoming = products.where((product) {
             final date = product.expirationDate;
 
-            return date != null && _daysUntil(date) >= 0;
+            return HomeScreen.isUpcoming(
+              date == null ? null : _daysUntil(date),
+            );
           }).toList();
 
           upcoming.sort(

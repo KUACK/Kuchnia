@@ -64,7 +64,7 @@ class HomeDashboard extends StatelessWidget {
                     child: const Padding(
                       padding: EdgeInsets.all(24),
                       child: Text(
-                        'Brak produktów z terminem ważności.',
+                        'Żaden produkt nie traci ważności w ciągu najbliższych 7 dni.',
                         textAlign: TextAlign.center,
                       ),
                     ),

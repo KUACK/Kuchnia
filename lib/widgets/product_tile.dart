@@ -15,6 +15,7 @@ class ProductTile extends StatelessWidget {
     required this.days,
     required this.isSoon,
     this.featured = false,
+    this.dense = false,
     this.onTap,
   });
 
@@ -26,6 +27,7 @@ class ProductTile extends StatelessWidget {
   final int? days;
   final bool isSoon;
   final bool featured;
+  final bool dense;
   final VoidCallback? onTap;
 
   String get _status => switch (days) {
@@ -48,11 +50,14 @@ class ProductTile extends StatelessWidget {
   bool get _expired => days != null && days! < 0;
   bool get _urgent => _expired || isSoon;
 
+  TextStyle _detailStyle(ThemeData theme) {
+    final body = theme.textTheme.bodyMedium!;
+    return dense ? body.copyWith(fontSize: 13, height: 1.25) : body;
+  }
+
   Widget _buildStatus(ThemeData theme) {
     final colors = theme.colorScheme;
-    final type = featured
-        ? theme.textTheme.titleLarge!
-        : theme.textTheme.bodyMedium!;
+    final type = featured ? theme.textTheme.titleLarge! : _detailStyle(theme);
     if (!_urgent) {
       return Text(
         _status,
@@ -79,7 +84,9 @@ class ProductTile extends StatelessWidget {
     );
     if (featured) return label;
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      padding: dense
+          ? const EdgeInsets.symmetric(horizontal: 6, vertical: 2)
+          : const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
       decoration: BoxDecoration(
         color: _expired ? colors.errorContainer : colors.tertiaryContainer,
         borderRadius: BorderRadius.circular(14),
@@ -89,6 +96,35 @@ class ProductTile extends StatelessWidget {
   }
 
   Widget _buildDescription(ThemeData theme) {
+    final detailStyle = _detailStyle(
+      theme,
+    ).copyWith(color: theme.colorScheme.onSurfaceVariant);
+    if (dense) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            name,
+            style: theme.textTheme.titleMedium!.copyWith(
+              fontSize: 15,
+              height: 1.2,
+            ),
+          ),
+          const SizedBox(height: 3),
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 8,
+            runSpacing: 3,
+            children: [
+              Text(_details, style: detailStyle),
+              _buildStatus(theme),
+            ],
+          ),
+        ],
+      );
+    }
     final compact = !featured && onTap == null && !_urgent;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -104,9 +140,7 @@ class ProductTile extends StatelessWidget {
         SizedBox(height: featured ? 10 : 4),
         Text(
           compact ? '$quantity · ${_status.toLowerCase()}' : _details,
-          style: theme.textTheme.bodyMedium!.copyWith(
-            color: theme.colorScheme.onSurfaceVariant,
-          ),
+          style: detailStyle,
         ),
         if (!compact && !featured) ...[
           const SizedBox(height: 4),
@@ -150,24 +184,31 @@ class ProductTile extends StatelessWidget {
                   ),
                 ),
               Padding(
-                padding: EdgeInsets.all(featured ? 18 : 14),
+                padding: dense
+                    ? const EdgeInsets.symmetric(horizontal: 12, vertical: 8)
+                    : EdgeInsets.all(featured ? 18 : 14),
                 child: LayoutBuilder(
                   builder: (context, constraints) {
                     final largePhoto =
                         featured &&
                         constraints.maxWidth >= 284 &&
                         MediaQuery.textScalerOf(context).scale(16) <= 20;
+                    final (photoSize, gap) = switch ((dense, largePhoto)) {
+                      (true, _) => (44.0, 10.0),
+                      (false, true) => (80.0, 18.0),
+                      (false, false) => (56.0, 12.0),
+                    };
                     return Row(
                       children: [
                         ProductThumbnail(
                           imageUrl: imageUrl,
                           category: category,
-                          size: largePhoto ? 80 : 56,
+                          size: photoSize,
                         ),
-                        SizedBox(width: largePhoto ? 18 : 12),
+                        SizedBox(width: gap),
                         Expanded(child: _buildDescription(theme)),
                         if (onTap != null) ...[
-                          const SizedBox(width: 6),
+                          SizedBox(width: dense ? 4 : 6),
                           Icon(
                             LucideIcons.chevronRight,
                             color: colors.onSurfaceVariant,
