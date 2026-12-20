@@ -1,6 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 
+import '../models/kitchen_preferences.dart';
 import '../widgets/expiration_date_field.dart';
 
 class EditProductScreen extends StatefulWidget {
@@ -36,17 +37,6 @@ class _EditProductScreenState extends State<EditProductScreen> {
   bool _withoutExpirationDate = false;
   bool _isBusy = false;
   String? _errorMessage;
-
-  static const _categories = [
-    'Nabiał',
-    'Mięso i ryby',
-    'Warzywa',
-    'Owoce',
-    'Pieczywo',
-    'Produkty suche',
-    'Napoje',
-    'Inne',
-  ];
 
   static const _units = ['szt.', 'g', 'kg', 'ml', 'l'];
   static const _locations = ['Lodówka', 'Zamrażarka', 'Szafka', 'Inne'];
@@ -84,7 +74,7 @@ class _EditProductScreenState extends State<EditProductScreen> {
       text: _numberText(data['packageCount']),
     );
 
-    _category = _categories.contains(data['category'])
+    _category = productCategories.contains(data['category'])
         ? data['category'] as String
         : 'Inne';
 
@@ -95,8 +85,7 @@ class _EditProductScreenState extends State<EditProductScreen> {
         : 'Inne';
 
     final date = data['expirationDate'];
-    _withoutExpirationDate =
-        data.containsKey('expirationDate') && date == null;
+    _withoutExpirationDate = data.containsKey('expirationDate') && date == null;
 
     if (date is Timestamp) {
       final localDate = date.toDate();
@@ -179,7 +168,6 @@ class _EditProductScreenState extends State<EditProductScreen> {
     return total.isFinite ? total : null;
   }
 
-
   Widget _buildExpirationDateField() {
     return ExpirationDateField(
       date: _expirationDate,
@@ -225,8 +213,7 @@ class _EditProductScreenState extends State<EditProductScreen> {
 
     final isValid = _formKey.currentState!.validate();
 
-    if (!isValid ||
-        (_expirationDate == null && !_withoutExpirationDate)) {
+    if (!isValid || (_expirationDate == null && !_withoutExpirationDate)) {
       setState(() {
         _errorMessage = _expirationDate == null && !_withoutExpirationDate
             ? 'Wybierz datę ważności lub zaznacz „Bez terminu”.'
@@ -264,9 +251,7 @@ class _EditProductScreenState extends State<EditProductScreen> {
         'storageLocation': _storageLocation,
         'expirationDate': date == null
             ? null
-            : Timestamp.fromDate(
-                DateTime(date.year, date.month, date.day),
-              ),
+            : Timestamp.fromDate(DateTime(date.year, date.month, date.day)),
         'updatedAt': FieldValue.serverTimestamp(),
       };
 
@@ -526,7 +511,7 @@ class _EditProductScreenState extends State<EditProductScreen> {
                     _dropdown(
                       label: 'Kategoria',
                       value: _category,
-                      options: _categories,
+                      options: productCategories,
                       onChanged: (value) {
                         setState(() => _category = value);
                       },

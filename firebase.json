@@ -1,1 +1,30 @@
-{"flutter":{"platforms":{"android":{"default":{"projectId":"kuchnia-b1e17","appId":"1:822814623147:android:b186bad74bb2e08104beee","fileOutput":"android/app/google-services.json"}},"dart":{"lib/firebase_options.dart":{"projectId":"kuchnia-b1e17","configurations":{"android":"1:822814623147:android:b186bad74bb2e08104beee"}}}}}}
+{
+  "flutter": {
+    "platforms": {
+      "android": {
+        "default": {
+          "projectId": "kuchnia-b1e17",
+          "appId": "1:822814623147:android:b186bad74bb2e08104beee",
+          "fileOutput": "android/app/google-services.json"
+        }
+      },
+      "dart": {
+        "lib/firebase_options.dart": {
+          "projectId": "kuchnia-b1e17",
+          "configurations": {
+            "android": "1:822814623147:android:b186bad74bb2e08104beee"
+          }
+        }
+      }
+    }
+  },
+  "firestore": {
+    "rules": "firestore.rules"
+  },
+  "emulators": {
+    "firestore": {
+      "host": "127.0.0.1",
+      "port": 8787
+    }
+  }
+}

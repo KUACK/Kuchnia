@@ -1,14 +1,16 @@
 const homePreviewSize = 3;
 
-/// Include all dates from today through day six, then fill any vacant
+/// Include all dates in the configured window, then fill any vacant
 /// preview slots with the next dated products.
 List<T> homeProducts<T>(
   Iterable<T> products, {
   required DateTime now,
+  int windowDays = 7,
+  int minimum = homePreviewSize,
   required DateTime? Function(T) expirationOf,
 }) {
   final today = DateTime(now.year, now.month, now.day);
-  final cutoff = DateTime(now.year, now.month, now.day + 7);
+  final cutoff = DateTime(now.year, now.month, now.day + windowDays);
   final dated = <({T product, DateTime date})>[];
   for (final product in products) {
     final date = expirationOf(product);
@@ -19,7 +21,7 @@ List<T> homeProducts<T>(
   dated.sort((a, b) => a.date.compareTo(b.date));
   return [
     for (final (index, item) in dated.indexed)
-      if (index < homePreviewSize || item.date.isBefore(cutoff)) item.product,
+      if (index < minimum || item.date.isBefore(cutoff)) item.product,
   ];
 }
 

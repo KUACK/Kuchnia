@@ -1,9 +1,17 @@
-import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 
+import '../services/households.dart';
+import '../widgets/settings_ui.dart';
+
 class HouseholdSetupScreen extends StatefulWidget {
-  const HouseholdSetupScreen({super.key});
+  const HouseholdSetupScreen({
+    super.key,
+    required this.user,
+    this.personalHome,
+  });
+  final User user;
+  final String? personalHome;
 
   @override
   State<HouseholdSetupScreen> createState() => _HouseholdSetupScreenState();
@@ -44,29 +52,7 @@ class _HouseholdSetupScreenState extends State<HouseholdSetupScreen> {
     });
 
     try {
-      final firestore = FirebaseFirestore.instance;
-
-      final householdRef = firestore.collection('households').doc();
-      final userRef = firestore.collection('users').doc(user.uid);
-
-      final batch = firestore.batch();
-
-      batch.set(householdRef, {
-        'name': _nameController.text.trim(),
-        'ownerId': user.uid,
-        'memberIds': [user.uid],
-        'createdAt': FieldValue.serverTimestamp(),
-      });
-
-      batch.set(userRef, {
-        'email': user.email,
-        'displayName': user.displayName ?? '',
-        'householdId': householdRef.id,
-      }, SetOptions(merge: true));
-
-      await batch.commit();
-
-      // Przejście obsłuży HouseholdGate po odczytaniu danych.
+      await Households(user).create(_nameController.text.trim());
     } on FirebaseException catch (error) {
       if (!mounted) return;
 
@@ -109,6 +95,29 @@ class _HouseholdSetupScreenState extends State<HouseholdSetupScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final service = Households(widget.user);
+    final personal = widget.personalHome;
+    if (personal != null) {
+      return Scaffold(
+        appBar: AppBar(
+          title: const Text('Twój dom'),
+          actions: [
+            IconButton(onPressed: _signOut, icon: const Icon(Icons.logout)),
+          ],
+        ),
+        body: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: FilledButton.icon(
+              onPressed: () =>
+                  runSetting(context, () => service.restore(personal)),
+              icon: const Icon(Icons.home_outlined),
+              label: const Text('Wróć do swojej spiżarni'),
+            ),
+          ),
+        ),
+      );
+    }
     return Scaffold(
       appBar: AppBar(
         title: const Text('Twoja spiżarnia'),
@@ -149,7 +158,29 @@ class _HouseholdSetupScreenState extends State<HouseholdSetupScreen> {
                       '„Moja kuchnia” albo „Dom Grzegorza”.',
                       textAlign: TextAlign.center,
                     ),
-                    const SizedBox(height: 32),
+                    const SizedBox(height: 16),
+                    OutlinedButton.icon(
+                      icon: const Icon(Icons.group_add_outlined),
+                      label: const Text('Mam kod zaproszenia'),
+                      onPressed: _isSaving
+                          ? null
+                          : () async {
+                              final code = await askText(
+                                context,
+                                'Kod zaproszenia',
+                                maxLength: 20,
+                                action: 'Dołącz',
+                              );
+                              if (!context.mounted || code == null) return;
+                              setState(() => _isSaving = true);
+                              await runSetting(
+                                context,
+                                () => service.join(code),
+                              );
+                              if (mounted) setState(() => _isSaving = false);
+                            },
+                    ),
+                    const SizedBox(height: 24),
                     TextFormField(
                       controller: _nameController,
                       enabled: !_isSaving,

@@ -1,0 +1,154 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function uid() { return request.auth.uid; }
+    function home(id) { return /databases/$(database)/documents/households/$(id); }
+    function person(id) { return /databases/$(database)/documents/users/$(id); }
+    function invitation(code) { return /databases/$(database)/documents/invitations/$(code); }
+    function member(id) {
+      return signedIn() && uid() in get(home(id)).data.memberIds;
+    }
+    function changedOnly(fields) {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(fields);
+    }
+    function validName(name) {
+      return name is string && name.size() > 0 && name.size() <= 80;
+    }
+    function activeAfter(id, who) {
+      let house = getAfter(home(id)).data;
+      return who in house.memberIds && !house.get('paused', false);
+    }
+
+    match /users/{who} {
+      // Private settings and email are never readable by other members.
+      allow get: if signedIn() && uid() == who;
+      function profileFields() {
+        let next = request.resource.data;
+        return next.get('displayName', '') is string
+          && next.get('displayName', '').size() <= 80
+          && next.get('preferences', {}) is map;
+      }
+      function changeHouse() {
+        let before = resource.data.get('householdId', null);
+        let after = request.resource.data.householdId;
+        let saved = request.resource.data.get('personalHome', null);
+        return (after == null && changedOnly(['householdId'])
+            && !(who in getAfter(home(before)).data.memberIds)
+            && (uid() == who || uid() == get(home(before)).data.ownerId))
+          || (uid() == who && after is string && activeAfter(after, who)
+            && ((before == null && saved == null
+                && resource.data.get('personalHome', after) in [null, after])
+              || (before != null && saved == before && getAfter(home(before)).data.paused == true)));
+      }
+      allow create: if signedIn() && uid() == who && profileFields()
+        && request.resource.data.get('personalHome', null) == null
+        && activeAfter(request.resource.data.householdId, who);
+      allow update: if signedIn() && (
+        (who == uid() && profileFields()
+          && changedOnly(['displayName', 'email', 'preferences', 'shoppingReadAt']))
+        || (request.resource.data.householdId != resource.data.get('householdId', null)
+            && profileFields() && changeHouse()));
+    }
+
+    match /invitations/{code} {
+      // A caller must supply the complete code. Listing codes is forbidden.
+      allow get: if signedIn() && request.time < resource.data.createdAt + duration.value(24, 'h');
+      allow create: if signedIn() && code.matches('^[a-zA-Z0-9]{20}$')
+        && request.resource.data.keys().hasOnly(['householdId', 'createdAt'])
+        && request.resource.data.createdAt == request.time
+        && get(home(request.resource.data.householdId)).data.ownerId == uid()
+        && getAfter(home(request.resource.data.householdId)).data.inviteCode == code;
+      allow delete: if signedIn() && (
+        get(home(resource.data.householdId)).data.ownerId == uid() ||
+        (getAfter(person(uid())).data.householdId == resource.data.householdId
+          && getAfter(person(uid())).data.joinedWith == code
+          && getAfter(home(resource.data.householdId)).data.inviteCode == null));
+    }
+
+    match /households/{id} {
+      function owner() { return resource.data.ownerId == uid(); }
+      function namesOnly(who) {
+        return request.resource.data.get('memberNames', {}).diff(resource.data.get('memberNames', {}))
+          .affectedKeys().hasOnly([who]);
+      }
+      function validDisplay() {
+        let display = request.resource.data.memberNames[uid()];
+        return display is string && display.size() <= 80;
+      }
+      function join() {
+        let code = resource.data.get('inviteCode', null);
+        let next = request.resource.data;
+        return code is string && !resource.data.get('paused', false)
+          && !(uid() in resource.data.memberIds)
+          && changedOnly(['memberIds', 'memberNames', 'inviteCode', 'inviteAt'])
+          && next.memberIds == resource.data.memberIds.concat([uid()])
+          && namesOnly(uid()) && validDisplay()
+          && next.inviteCode == null && next.inviteAt == null
+          && getAfter(person(uid())).data.householdId == id
+          && getAfter(person(uid())).data.joinedWith == code
+          && get(invitation(code)).data.householdId == id
+          && request.time < get(invitation(code)).data.createdAt + duration.value(24, 'h')
+          && !existsAfter(invitation(code));
+      }
+      function removeMember() {
+        let next = request.resource.data;
+        let removed = resource.data.memberIds.removeAll(next.memberIds);
+        return changedOnly(['memberIds', 'memberNames']) && removed.size() == 1
+          && next.memberIds == resource.data.memberIds.removeAll(removed)
+          && removed[0] != resource.data.ownerId && (owner() || removed[0] == uid())
+          && namesOnly(removed[0]) && !(removed[0] in next.get('memberNames', {}))
+          && getAfter(person(removed[0])).data.householdId == null;
+      }
+      function manage() {
+        let next = request.resource.data;
+        return owner() && (
+          (changedOnly(['name']) && validName(next.name))
+          || (changedOnly(['inviteCode', 'inviteAt']) && !resource.data.get('paused', false)
+            && (next.inviteCode == null ||
+              (next.inviteAt == request.time && getAfter(invitation(next.inviteCode)).data.householdId == id)))
+          || (changedOnly(['ownerId', 'inviteCode', 'inviteAt'])
+            && next.ownerId in resource.data.memberIds && next.inviteCode == null)
+          || (changedOnly(['paused', 'inviteCode', 'inviteAt'])
+            && next.memberIds == [uid()] && next.inviteCode == null
+            && ((next.paused == true && getAfter(person(uid())).data.personalHome == id)
+              || (next.paused == false && getAfter(person(uid())).data.householdId == id))));
+      }
+      allow get: if signedIn() && uid() in resource.data.memberIds;
+      allow create: if signedIn() && request.resource.data.ownerId == uid()
+        && request.resource.data.memberIds == [uid()]
+        && validName(request.resource.data.name)
+        && request.resource.data.keys().hasOnly(['name','ownerId','memberIds','memberNames','createdAt'])
+        && getAfter(person(uid())).data.householdId == id;
+      allow update: if signedIn() && (
+        (uid() in resource.data.memberIds && (
+          (changedOnly(['memberNames']) && namesOnly(uid()) && validDisplay())
+          || manage() || removeMember()))
+        || join());
+
+      match /pantry_items/{item} {
+        allow read, delete: if member(id);
+        allow create: if member(id) && request.resource.data.createdBy == uid();
+        allow update: if member(id) && !request.resource.data.diff(resource.data)
+          .affectedKeys().hasAny(['createdBy','createdAt']);
+      }
+
+      match /shopping_items/{item} {
+        function recordedAddition() {
+          let next = request.resource.data;
+          return next.lastAddedBy == uid() && next.lastAddedAt == request.time && next.bought == false;
+        }
+        allow read, delete: if member(id);
+        allow create: if member(id) && request.resource.data.createdBy == uid()
+          && validName(request.resource.data.name)
+          && (!request.resource.data.keys().hasAny(['lastAddedAt','lastAddedBy']) || recordedAddition());
+        allow update: if member(id) && validName(request.resource.data.name)
+          && changedOnly(['name','category','quantity','updatedAt','bought','lastAddedAt','lastAddedBy'])
+          && (changedOnly(['name','category','quantity','updatedAt','bought'])
+            || (resource.data.bought == true && recordedAddition())
+            || (request.resource.data.bought == true &&
+              !request.resource.data.keys().hasAny(['lastAddedAt','lastAddedBy'])));
+      }
+    }
+  }
+}

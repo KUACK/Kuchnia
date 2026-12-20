@@ -3,6 +3,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../models/kitchen_preferences.dart';
 import '../models/package_size.dart';
 import '../services/open_food_facts_service.dart';
 import '../widgets/expiration_date_field.dart';
@@ -48,17 +49,6 @@ class _AddProductScreenState extends State<AddProductScreen> {
   String? _lookupMessage;
 
   ProductLookupResult? _catalogProduct;
-
-  static const _categories = [
-    'Nabiał',
-    'Mięso i ryby',
-    'Warzywa',
-    'Owoce',
-    'Pieczywo',
-    'Produkty suche',
-    'Napoje',
-    'Inne',
-  ];
 
   static const _units = ['szt.', 'g', 'kg', 'ml', 'l'];
 
@@ -207,7 +197,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
       final suggestedPackage = PackageSize.tryParse(result.packageQuantity);
 
       final rawCategory = result.suggestedCategory;
-      final suggestedCategory = _categories.contains(rawCategory)
+      final suggestedCategory = productCategories.contains(rawCategory)
           ? rawCategory
           : null;
 
@@ -697,7 +687,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
                 fieldKey: ValueKey('product-category-$_category'),
                 label: 'Kategoria',
                 value: _category,
-                options: _categories,
+                options: productCategories,
                 onChanged: (value) {
                   setState(() {
                     _category = value;

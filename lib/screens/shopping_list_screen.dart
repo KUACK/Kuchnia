@@ -342,7 +342,7 @@ class _ShoppingListScreenState extends State<ShoppingListScreen> {
       if (existingName != normalizedName) continue;
 
       if (doc.data()['bought'] == true) {
-        _setBought(doc, false);
+        _setBought(doc, false, addedBy: user.uid);
       } else {
         _showMessage('Już jest na liście: $name');
       }
@@ -380,6 +380,8 @@ class _ShoppingListScreenState extends State<ShoppingListScreen> {
           'createdAt': FieldValue.serverTimestamp(),
           'updatedAt': FieldValue.serverTimestamp(),
           'createdBy': user.uid,
+          'lastAddedBy': user.uid,
+          'lastAddedAt': FieldValue.serverTimestamp(),
         })
         .then((_) {}, onError: _showWriteError);
 
@@ -389,10 +391,22 @@ class _ShoppingListScreenState extends State<ShoppingListScreen> {
 
   void _setBought(
     QueryDocumentSnapshot<Map<String, dynamic>> doc,
-    bool bought,
-  ) {
+    bool bought, {
+    String? addedBy,
+  }) {
     doc.reference
-        .update({'bought': bought, 'updatedAt': FieldValue.serverTimestamp()})
+        .update({
+          'bought': bought,
+          'updatedAt': FieldValue.serverTimestamp(),
+          // Explicit re-additions count. Merely undoing a checkmark does not.
+          if (addedBy != null) ...{
+            'lastAddedBy': addedBy,
+            'lastAddedAt': FieldValue.serverTimestamp(),
+          } else if (bought) ...{
+            'lastAddedBy': FieldValue.delete(),
+            'lastAddedAt': FieldValue.delete(),
+          },
+        })
         .then((_) {}, onError: _showWriteError);
   }
 

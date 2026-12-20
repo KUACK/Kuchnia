@@ -4,16 +4,21 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../models/kitchen_preferences.dart';
 import '../models/product_lists.dart';
+import '../navigation/app_navigation.dart';
+import '../services/local_reminders.dart';
 import '../widgets/app_nav_bar.dart';
 import '../widgets/home_dashboard.dart';
+import '../widgets/kitchen_scope.dart';
 import '../widgets/product_actions.dart';
 import '../widgets/product_header.dart';
 import '../widgets/product_tile.dart';
+import '../widgets/shopping_inbox.dart';
 import 'add_product_screen.dart';
+import 'notifications_screen.dart';
 import 'pantry_screen.dart';
 import 'profile_screen.dart';
-import '../navigation/app_navigation.dart';
 
 class HomeScreen extends StatefulWidget {
   final String householdId;
@@ -25,7 +30,45 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen> {
-  static const int _soonDays = 3;
+  late KitchenPreferences _preferences;
+  late String _account;
+  List<ExpiryItem> _datedProducts = const [];
+  bool _synced = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final kitchen = KitchenScope.of(context);
+    _account = '${kitchen.user.uid}/${kitchen.id}';
+    _preferences = kitchen.preferences;
+    _refreshReminders();
+  }
+
+  void _refreshReminders() {
+    if (!_preferences.reminders) {
+      LocalReminders.clear();
+      return;
+    }
+    if (_synced) {
+      LocalReminders.schedule(_account, _datedProducts, _preferences);
+    }
+  }
+
+  void _updatePlan(QuerySnapshot<Map<String, dynamic>> snapshot) {
+    final items = <ExpiryItem>[];
+    for (final document in snapshot.docs) {
+      if (document.data()['status'] != 'active') continue;
+      final product = _HomeProduct.fromMap(document.data());
+      final date = product.expirationDate;
+      if (date != null) {
+        items.add((name: product.name, category: product.category, date: date));
+      }
+    }
+    _datedProducts = items;
+    _synced =
+        !snapshot.metadata.isFromCache || snapshot.metadata.hasPendingWrites;
+    _refreshReminders();
+  }
 
   late final Stream<QuerySnapshot<Map<String, dynamic>>> _productsStream;
   Timer? _dateTimer;
@@ -38,7 +81,11 @@ class _HomeScreenState extends State<HomeScreen> {
         .collection('households')
         .doc(widget.householdId)
         .collection('pantry_items')
-        .snapshots();
+        .snapshots(includeMetadataChanges: true)
+        .map((snapshot) {
+          _updatePlan(snapshot);
+          return snapshot;
+        });
 
     _dateTimer = Timer.periodic(const Duration(minutes: 1), (_) {
       if (mounted) {
@@ -82,12 +129,6 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  void _showComingSoon() {
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Ta funkcja będzie dostępna później.')),
-    );
-  }
-
   int _daysUntil(DateTime date) {
     final now = DateTime.now();
 
@@ -106,9 +147,16 @@ class _HomeScreenState extends State<HomeScreen> {
         showBack: false,
         actions: [
           IconButton(
-            tooltip: 'Powiadomienia — w przygotowaniu',
-            icon: const Icon(LucideIcons.bell),
-            onPressed: _showComingSoon,
+            tooltip: 'Powiadomienia',
+            icon: Badge(
+              isLabelVisible: Inbox.of(context).groups.isNotEmpty,
+              child: const Icon(LucideIcons.bell),
+            ),
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => NotificationsScreen(products: _datedProducts),
+              ),
+            ),
           ),
           IconButton(
             tooltip: 'Profil',
@@ -164,7 +212,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
             final days = _daysUntil(date);
 
-            return days >= 0 && days <= _soonDays;
+            return _preferences.isSoon(product.category, days);
           }).length;
 
           final expired = products.where((product) {
@@ -176,6 +224,8 @@ class _HomeScreenState extends State<HomeScreen> {
           final upcoming = homeProducts(
             products,
             now: DateTime.now(),
+            windowDays: _preferences.previewDays,
+            minimum: _preferences.previewSize,
             expirationOf: (product) => product.expirationDate,
           );
 
@@ -189,6 +239,7 @@ class _HomeScreenState extends State<HomeScreen> {
                       constraints: const BoxConstraints(maxWidth: 700),
                       child: HomeDashboard(
                         productCount: upcoming.length,
+                        previewSize: _preferences.previewSize,
                         productBuilder: (context, index) => _buildExpiringTile(
                           upcoming[index],
                           featured: index == 0,
@@ -337,7 +388,7 @@ class _HomeScreenState extends State<HomeScreen> {
       imageUrl: product.imageUrl,
       date: product.expirationDate,
       days: days,
-      isSoon: days <= _soonDays,
+      isSoon: _preferences.isSoon(product.category, days),
       featured: featured,
     );
   }

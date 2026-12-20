@@ -7,12 +7,14 @@ class HomeDashboard extends StatelessWidget {
   const HomeDashboard({
     super.key,
     required this.productCount,
+    this.previewSize = homePreviewSize,
     required this.productBuilder,
     required this.stats,
     required this.onEdit,
   });
 
   final int productCount;
+  final int previewSize;
   final IndexedWidgetBuilder productBuilder;
   final Widget stats;
   final VoidCallback onEdit;
@@ -47,7 +49,7 @@ class HomeDashboard extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 20),
       child: LayoutBuilder(
         builder: (context, constraints) {
-          if (productCount <= homePreviewSize) {
+          if (productCount <= previewSize) {
             // Static rows. Only the entire page can move if the content
             // cannot fit, for example with large accessibility text.
             return SingleChildScrollView(

@@ -1,6 +1,8 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 
+import '../services/local_reminders.dart';
+import '../widgets/kitchen_frame.dart';
 import 'household_gate.dart';
 import 'login_screen.dart';
 
@@ -12,13 +14,10 @@ class AuthGate extends StatefulWidget {
 }
 
 class _AuthGateState extends State<AuthGate> {
-  late final Stream<User?> _authStream;
-
-  @override
-  void initState() {
-    super.initState();
-    _authStream = FirebaseAuth.instance.authStateChanges();
-  }
+  late final _authStream = FirebaseAuth.instance.authStateChanges().map((user) {
+    if (user == null) LocalReminders.clear();
+    return user;
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -26,30 +25,17 @@ class _AuthGateState extends State<AuthGate> {
       stream: _authStream,
       builder: (context, snapshot) {
         if (snapshot.hasError) {
-          return const Scaffold(
-            body: Center(
-              child: Text(
-                'Nie udało się sprawdzić stanu logowania.\n'
-                'Uruchom aplikację ponownie.',
-                textAlign: TextAlign.center,
-              ),
-            ),
+          return const SessionStatus(
+            message:
+                'Nie udało się sprawdzić stanu logowania. Uruchom aplikację ponownie.',
           );
         }
-
         if (snapshot.connectionState == ConnectionState.waiting) {
-          return const Scaffold(
-            body: Center(child: CircularProgressIndicator()),
-          );
+          return const SessionStatus();
         }
-
         final user = snapshot.data;
-
-        if (user == null) {
-          return const LoginScreen();
-        }
-
-        return HouseholdGate(key: ValueKey(user.uid), userId: user.uid);
+        if (user == null) return const KitchenFrame(LoginScreen());
+        return HouseholdGate(key: ValueKey(user.uid), user: user);
       },
     );
   }

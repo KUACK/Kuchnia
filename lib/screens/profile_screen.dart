@@ -1,190 +1,228 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 
-class ProfileScreen extends StatefulWidget {
+import '../models/kitchen_preferences.dart';
+import '../services/local_reminders.dart';
+import '../widgets/kitchen_scope.dart';
+import '../widgets/settings_ui.dart';
+import 'household_screen.dart';
+import 'notifications_screen.dart';
+
+class ProfileScreen extends StatelessWidget {
+  const ProfileScreen({super.key, required this.householdId});
   final String householdId;
 
-  const ProfileScreen({super.key, required this.householdId});
-
   @override
-  State<ProfileScreen> createState() => _ProfileScreenState();
-}
-
-class _ProfileScreenState extends State<ProfileScreen> {
-  bool _isSigningOut = false;
-  String? _errorMessage;
-
-  Future<void> _signOut() async {
-    if (_isSigningOut) return;
-
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) {
-        return AlertDialog(
-          title: const Text('Wylogować się?'),
-          content: const Text(
-            'Twoje konto, dom i produkty pozostaną zapisane. '
-            'Aby ponownie korzystać ze spiżarni, zaloguj się '
-            'na to samo konto.',
-          ),
-          actions: [
-            TextButton(
-              onPressed: () {
-                Navigator.of(dialogContext).pop(false);
-              },
-              child: const Text('Anuluj'),
-            ),
-            FilledButton(
-              onPressed: () {
-                Navigator.of(dialogContext).pop(true);
-              },
-              child: const Text('Wyloguj się'),
-            ),
-          ],
-        );
-      },
-    );
-
-    if (!mounted || confirmed != true) return;
-
-    final navigator = Navigator.of(context);
-
-    setState(() {
-      _isSigningOut = true;
-      _errorMessage = null;
-    });
-
-    try {
-      await FirebaseAuth.instance.signOut();
-    } on FirebaseAuthException catch (error) {
-      if (!mounted) return;
-
-      setState(() {
-        _isSigningOut = false;
-        _errorMessage = 'Nie udało się wylogować. Kod błędu: ${error.code}';
-      });
-      return;
-    } catch (_) {
-      if (!mounted) return;
-
-      setState(() {
-        _isSigningOut = false;
-        _errorMessage = 'Wystąpił nieoczekiwany błąd. Spróbuj ponownie.';
-      });
-      return;
-    }
-
-    if (!navigator.mounted) return;
-
-    // Zamykamy dodatkowe ekrany. Główny AuthGate pokaże logowanie.
-    navigator.popUntil((route) => route.isFirst);
-  }
-
-  Widget _buildInfoCard({
-    required IconData icon,
-    required String title,
-    required String value,
-  }) {
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
+  Widget build(BuildContext context) {
+    final kitchen = KitchenScope.of(context);
+    final theme = Theme.of(context);
+    final prefs = kitchen.preferences;
+    final email = kitchen.user.email;
+    final display = kitchen.displayName;
+    return SettingsPage('Profil', [
+      Container(
+        padding: const EdgeInsets.all(20),
+        margin: const EdgeInsets.only(bottom: 20),
+        decoration: BoxDecoration(
+          color: theme.colorScheme.primaryContainer,
+          borderRadius: BorderRadius.circular(24),
+        ),
         child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Icon(icon, color: Theme.of(context).colorScheme.primary),
-            const SizedBox(width: 16),
+            CircleAvatar(
+              radius: 26,
+              backgroundColor: theme.colorScheme.primary,
+              foregroundColor: theme.colorScheme.onPrimary,
+              child: display.isEmpty
+                  ? const Icon(Icons.person_outline, size: 28)
+                  : Text(display.characters.first.toUpperCase()),
+            ),
+            const SizedBox(width: 14),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(title, style: Theme.of(context).textTheme.labelLarge),
-                  const SizedBox(height: 6),
-                  SelectableText(value),
+                  Text(
+                    display.isEmpty ? 'Twoje konto' : display,
+                    style: theme.textTheme.titleLarge,
+                  ),
+                  if (email != null) SelectableText(email),
                 ],
               ),
             ),
           ],
         ),
       ),
-    );
+      SettingsGroup([
+        Setting(
+          Icons.edit_outlined,
+          'Nazwa wyświetlana',
+          detail: display.isEmpty ? 'Dodaj imię dla domowników' : display,
+          onTap: () async {
+            final name = await askText(
+              context,
+              'Jak się nazywasz?',
+              initial: display,
+              maxLength: 40,
+            );
+            if (context.mounted && name != null && name != display) {
+              await runSetting(
+                context,
+                () => kitchen.service.changeName(householdId, name),
+              );
+            }
+          },
+        ),
+        if (email != null)
+          Setting(
+            Icons.lock_outline,
+            'Zmień hasło',
+            detail: 'Link do zmiany hasła na e-mail',
+            onTap: () async {
+              final send = await confirmAction(
+                context,
+                'Zmienić hasło?',
+                'Wyślemy link na adres $email.',
+                'Wyślij link',
+              );
+              if (context.mounted && send) {
+                await runSetting(
+                  context,
+                  () => FirebaseAuth.instance.sendPasswordResetEmail(
+                    email: email,
+                  ),
+                  success: 'Sprawdź skrzynkę pocztową.',
+                );
+              }
+            },
+          ),
+      ]),
+      SettingsGroup([
+        Setting(
+          Icons.home_outlined,
+          kitchen.house['name'] as String? ?? 'Twój dom',
+          detail: 'Domownicy (${kitchen.members.length}) i zaproszenia',
+          onTap: () => openSettings(context, const HouseholdScreen()),
+        ),
+        Setting(
+          Icons.kitchen_outlined,
+          'Spiżarnia i Start',
+          detail: 'Widok list, liczba produktów i motyw',
+          onTap: () => openSettings(context, const PantryPreferencesScreen()),
+        ),
+        Setting(
+          Icons.notifications_none,
+          'Powiadomienia',
+          detail: prefs.reminders
+              ? 'Terminy, godzina i zakupy'
+              : 'Ustaw przypomnienia i zakupy',
+          onTap: () => openSettings(context, const NotificationsScreen()),
+        ),
+      ], title: 'Twoja kuchnia'),
+      OutlinedButton.icon(
+        icon: const Icon(Icons.logout),
+        label: const Text('Wyloguj się'),
+        onPressed: () async {
+          final confirmed = await confirmAction(
+            context,
+            'Wylogować się?',
+            'Dom i produkty pozostaną zapisane. Przypomnienia na tym urządzeniu zostaną wyłączone do ponownego logowania.',
+            'Wyloguj się',
+          );
+          if (!context.mounted || !confirmed) return;
+          await runSetting(context, () async {
+            await FirebaseAuth.instance.signOut();
+            await LocalReminders.clear();
+          });
+        },
+      ),
+    ]);
   }
+}
 
+class PantryPreferencesScreen extends StatelessWidget {
+  const PantryPreferencesScreen({super.key});
   @override
   Widget build(BuildContext context) {
-    final user = FirebaseAuth.instance.currentUser;
+    final kitchen = KitchenScope.of(context);
+    final prefs = kitchen.preferences;
+    void save(String field, Object value) {
+      runSetting(context, () => kitchen.save(field, value));
+    }
 
-    return PopScope(
-      canPop: !_isSigningOut,
-      child: Scaffold(
-        appBar: AppBar(title: const Text('Profil')),
-        body: SafeArea(
-          child: Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 600),
-              child: ListView(
-                padding: const EdgeInsets.all(20),
-                children: [
-                  Icon(
-                    Icons.account_circle_outlined,
-                    size: 88,
-                    color: Theme.of(context).colorScheme.primary,
-                  ),
-                  const SizedBox(height: 16),
-                  Text(
-                    'Twoje konto',
-                    textAlign: TextAlign.center,
-                    style: Theme.of(context).textTheme.headlineSmall,
-                  ),
-                  const SizedBox(height: 24),
-                  _buildInfoCard(
-                    icon: Icons.email_outlined,
-                    title: 'Adres e-mail',
-                    value: user?.email ?? 'Brak adresu e-mail',
-                  ),
-                  const SizedBox(height: 8),
-                  _buildInfoCard(
-                    icon: Icons.home_outlined,
-                    title: 'Identyfikator domu',
-                    value: widget.householdId,
-                  ),
-                  const SizedBox(height: 12),
-                  const Text(
-                    'Identyfikator domu jest informacją techniczną. '
-                    'Nie jest kodem zaproszenia i nie pozwala '
-                    'samodzielnie dołączyć do spiżarni.',
-                    textAlign: TextAlign.center,
-                  ),
-                  const SizedBox(height: 32),
-                  if (_errorMessage != null) ...[
-                    Text(
-                      _errorMessage!,
-                      style: TextStyle(
-                        color: Theme.of(context).colorScheme.error,
-                      ),
-                      textAlign: TextAlign.center,
-                    ),
-                    const SizedBox(height: 16),
-                  ],
-                  FilledButton.icon(
-                    onPressed: _isSigningOut ? null : _signOut,
-                    icon: const Icon(Icons.logout),
-                    label: Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 14),
-                      child: Text(
-                        _isSigningOut ? 'Wylogowywanie...' : 'Wyloguj się',
-                      ),
-                    ),
-                  ),
-                  if (_isSigningOut) ...[
-                    const SizedBox(height: 20),
-                    const Center(child: CircularProgressIndicator()),
-                  ],
-                ],
-              ),
-            ),
+    Widget choices<T extends Object>(
+      String title,
+      String field,
+      T selected,
+      Map<T, String> options,
+    ) => Padding(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(title, style: Theme.of(context).textTheme.titleMedium),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 4,
+            children: [
+              for (final item in options.entries)
+                ChoiceChip(
+                  selected: selected == item.key,
+                  label: Text(item.value),
+                  onSelected: (_) => save(field, item.key),
+                ),
+            ],
           ),
-        ),
+        ],
       ),
     );
+    return SettingsPage('Spiżarnia i Start', [
+      SettingsGroup([
+        choices(
+          'Pokaż terminy z najbliższych dni',
+          'previewDays',
+          prefs.previewDays,
+          {for (final day in KitchenPreferences.windows) day: '$day dni'},
+        ),
+        choices(
+          'Minimalna liczba produktów',
+          'previewSize',
+          prefs.previewSize,
+          {for (final size in KitchenPreferences.sizes) size: '$size'},
+        ),
+        const Padding(
+          padding: EdgeInsets.all(16),
+          child: Text(
+            'Gdy produktów jest mniej, Start uzupełni listę kolejnymi najbliższymi terminami.',
+          ),
+        ),
+      ], title: 'Start'),
+      SettingsGroup([
+        SwitchListTile(
+          title: const Text('Grupuj kategoriami'),
+          subtitle: Text(
+            prefs.groupCategories
+                ? 'Pierwsza będzie kategoria z najbliższym terminem.'
+                : 'Jedna lista od najbliższego terminu.',
+          ),
+          value: prefs.groupCategories,
+          onChanged: (v) => save('groupCategories', v),
+        ),
+        Setting(
+          Icons.palette_outlined,
+          'Kolory terminów',
+          detail: 'Ustaw progi dla każdej kategorii',
+          onTap: () => openSettings(context, const NotificationsScreen()),
+        ),
+      ], title: 'Spiżarnia'),
+      SettingsGroup([
+        choices('Motyw aplikacji', 'theme', prefs.theme, {
+          'system': 'Systemowy',
+          'light': 'Jasny',
+          'dark': 'Ciemny',
+        }),
+      ]),
+    ]);
   }
 }

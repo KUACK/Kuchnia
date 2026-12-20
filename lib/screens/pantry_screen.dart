@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../models/product_lists.dart';
+import '../widgets/kitchen_scope.dart';
 import '../widgets/app_nav_bar.dart';
 import '../widgets/product_actions.dart';
 import '../widgets/product_header.dart';
@@ -386,7 +387,7 @@ class _PantryScreenState extends State<PantryScreen> {
         quantity: _quantityLabel(data),
         date: date,
         days: days,
-        isSoon: days != null && days >= 0 && days <= 3,
+        isSoon: KitchenScope.of(context).preferences.isSoon(category, days),
         onTap: () => _openDetails(document),
       ),
     );
@@ -516,10 +517,13 @@ class _PantryScreenState extends State<PantryScreen> {
           );
         }
 
+        final grouped = KitchenScope.of(context).preferences.groupCategories;
         final groups = pantryGroups(
           products,
           expirationOf: (document) => _expirationDate(document.data()),
-          categoryOf: (document) => _text(document.data()['category'], 'Inne'),
+          categoryOf: (document) => grouped
+              ? _text(document.data()['category'], 'Inne')
+              : 'Wszystkie produkty',
           idOf: (document) => document.id,
         );
         final theme = Theme.of(context);
@@ -533,7 +537,9 @@ class _PantryScreenState extends State<PantryScreen> {
                 slivers: [
                   SliverToBoxAdapter(
                     child: Text(
-                      'Pozycje: ${products.length} · kategorie według terminu',
+                      grouped
+                          ? 'Pozycje: ${products.length} · kategorie według terminu'
+                          : 'Pozycje: ${products.length} · od najbliższego terminu',
                       style: theme.textTheme.bodyMedium!.copyWith(
                         color: colors.onSurfaceVariant,
                       ),
