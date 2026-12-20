@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 class AppNavBar extends StatelessWidget {
   final int selectedIndex;
@@ -12,27 +13,41 @@ class AppNavBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return NavigationBar(
-      selectedIndex: selectedIndex,
-      onDestinationSelected: onDestinationSelected,
-      destinations: const [
-        NavigationDestination(
-          icon: Icon(Icons.home_outlined),
-          selectedIcon: Icon(Icons.home),
-          label: 'Start',
-        ),
-        NavigationDestination(
-          icon: Icon(Icons.kitchen_outlined),
-          selectedIcon: Icon(Icons.kitchen),
-          label: 'Spiżarnia',
-        ),
-        NavigationDestination(
-          icon: Icon(Icons.shopping_cart_outlined),
-          label: 'Lista zakupów',
-        ),
-        NavigationDestination(
-          icon: Icon(Icons.menu_book_outlined),
-          label: 'Przepisy',
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        const Divider(),
+        NavigationBar(
+          selectedIndex: selectedIndex,
+          onDestinationSelected: onDestinationSelected,
+          animationDuration: MediaQuery.disableAnimationsOf(context)
+              ? Duration.zero
+              : null,
+          destinations: [
+            const NavigationDestination(
+              icon: Icon(LucideIcons.house),
+              label: 'Start',
+            ),
+            const NavigationDestination(
+              icon: Icon(LucideIcons.refrigerator),
+              label: 'Spiżarnia',
+            ),
+            Semantics(
+              label: 'Lista zakupów',
+              button: true,
+              excludeSemantics: true,
+              onTap: () => onDestinationSelected(2),
+              child: const NavigationDestination(
+                icon: Icon(LucideIcons.shoppingBag),
+                label: 'Zakupy',
+                tooltip: 'Lista zakupów',
+              ),
+            ),
+            const NavigationDestination(
+              icon: Icon(LucideIcons.bookOpen),
+              label: 'Przepisy',
+            ),
+          ],
         ),
       ],
     );

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'firebase_options.dart';
 import 'screens/auth_gate.dart';
+import 'theme/kuchnia_theme.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -17,15 +18,8 @@ class KuchniaApp extends StatelessWidget {
     return MaterialApp(
       title: 'Kuchnia+',
       debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        colorSchemeSeed: const Color(0xFF2D5A27),
-        useMaterial3: true,
-      ),
-      darkTheme: ThemeData(
-        colorSchemeSeed: const Color(0xFF2D5A27),
-        useMaterial3: true,
-        brightness: Brightness.dark,
-      ),
+      theme: kuchniaTheme(Brightness.light),
+      darkTheme: kuchniaTheme(Brightness.dark),
       themeMode: ThemeMode.system,
       home: const AuthGate(),
     );

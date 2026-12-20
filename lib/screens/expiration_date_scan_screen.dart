@@ -151,7 +151,7 @@ class _ExpirationDateScanScreenState extends State<ExpirationDateScanScreen> {
   }
 
   Widget _buildError() {
-    return Padding(
+    return SingleChildScrollView(
       padding: const EdgeInsets.all(24),
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
@@ -292,7 +292,7 @@ class _ExpirationDateScanScreenState extends State<ExpirationDateScanScreen> {
     return switch (_phase) {
       _ScanPhase.capturing => _buildLoader('Otwieranie aparatu…'),
       _ScanPhase.recognizing => _buildLoader('Rozpoznawanie tekstu…'),
-      _ScanPhase.error => _buildError(),
+      _ScanPhase.error => Center(child: _buildError()),
       _ScanPhase.result => _buildResult(),
     };
   }

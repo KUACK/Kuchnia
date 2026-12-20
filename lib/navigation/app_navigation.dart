@@ -17,7 +17,7 @@ void navigateToTab(
   }
 
   final Widget? destination = switch (to) {
-    1 => PantryScreen(householdId: householdId),
+    1 => PantryScreen(householdId: householdId, showBackButton: false),
     2 => ShoppingListScreen(householdId: householdId),
     _ => null,
   };

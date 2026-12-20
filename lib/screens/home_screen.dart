@@ -1,10 +1,13 @@
 import 'dart:async';
 
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../widgets/app_nav_bar.dart';
+import '../widgets/product_actions.dart';
+import '../widgets/product_header.dart';
+import '../widgets/product_tile.dart';
 import 'add_product_screen.dart';
 import 'pantry_screen.dart';
 import 'profile_screen.dart';
@@ -95,20 +98,19 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: const Text(
-          'Kuchnia+',
-          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 24),
-        ),
+      appBar: productHeader(
+        context,
+        const KitchenWordmark(),
+        showBack: false,
         actions: [
           IconButton(
             tooltip: 'Powiadomienia — w przygotowaniu',
-            icon: const Icon(Icons.notifications_outlined),
+            icon: const Icon(LucideIcons.bell),
             onPressed: _showComingSoon,
           ),
           IconButton(
             tooltip: 'Profil',
-            icon: const Icon(Icons.person_outline),
+            icon: const Icon(LucideIcons.userRound),
             onPressed: () {
               Navigator.of(context).push<void>(
                 MaterialPageRoute<void>(
@@ -128,7 +130,7 @@ class _HomeScreenState extends State<HomeScreen> {
             final code = error is FirebaseException ? error.code : 'nieznany';
 
             return Center(
-              child: Padding(
+              child: SingleChildScrollView(
                 padding: const EdgeInsets.all(24),
                 child: Text(
                   'Nie udało się odczytać produktów.\n\n'
@@ -181,26 +183,23 @@ class _HomeScreenState extends State<HomeScreen> {
 
           return SafeArea(
             top: false,
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  _buildStatsRow(
-                    total: products.length,
-                    expiring: soonCount,
-                    expired: expired.length,
+            child: Column(
+              children: [
+                Expanded(
+                  child: Center(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 700),
+                      child: _buildDashboard(
+                        upcoming,
+                        total: products.length,
+                        expiring: soonCount,
+                        expired: expired.length,
+                      ),
+                    ),
                   ),
-                  const SizedBox(height: 12),
-                  _buildQuickActions(),
-                  const SizedBox(height: 12),
-                  Expanded(child: _buildExpiringPreview(upcoming)),
-                  const SizedBox(height: 12),
-                  _buildPantryTile(),
-                  const SizedBox(height: 8),
-                  _buildBottomButtons(),
-                ],
-              ),
+                ),
+                AddProductBar(onPressed: _openAddProduct),
+              ],
             ),
           );
         },
@@ -219,303 +218,203 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
+  Widget _buildDashboard(
+    List<_HomeProduct> upcoming, {
+    required int total,
+    required int expiring,
+    required int expired,
+  }) {
+    final theme = Theme.of(context);
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        // Reserve space for the heading, featured product, counters and edit action.
+        const fixedContentHeight = 360.0;
+        final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
+        final rowHeight = 88 * (scale > 1 ? scale : 1);
+        final remaining = constraints.maxHeight - fixedContentHeight;
+        final count = remaining > 0 ? 1 + (remaining / rowHeight).floor() : 1;
+        return ListView(
+          padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
+          children: [
+            Text('Najbliższe terminy', style: theme.textTheme.titleLarge),
+            const SizedBox(height: 14),
+            _buildExpiringPreview(upcoming.take(count).toList()),
+            const SizedBox(height: 24),
+            _buildStatsRow(total: total, expiring: expiring, expired: expired),
+            const SizedBox(height: 16),
+            Center(
+              child: TextButton.icon(
+                onPressed: () => _openPantry(),
+                icon: const Icon(LucideIcons.pencil, size: 17),
+                label: Text(
+                  'Usuń / Edytuj',
+                  style: theme.textTheme.titleMedium!.copyWith(
+                    color: theme.colorScheme.primary,
+                  ),
+                ),
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
   Widget _buildStatsRow({
     required int total,
     required int expiring,
     required int expired,
   }) {
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        _buildStatCard(
-          value: '$expiring',
-          label: 'blisko terminu',
-          icon: Icons.access_time,
-          color: Colors.orange,
-        ),
-        const SizedBox(width: 8),
-        _buildStatCard(
-          value: '$total',
-          label: 'w spiżarni',
-          icon: Icons.inventory_2_outlined,
-          color: Theme.of(context).colorScheme.primary,
-          onTap: () => _openPantry(),
-        ),
-        const SizedBox(width: 8),
-        _buildStatCard(
-          value: '$expired',
-          label: 'po terminie',
-          icon: Icons.warning_amber_rounded,
-          color: Colors.red,
-          onTap: () => _openPantry(onlyExpired: true),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildStatCard({
-    required String value,
-    required String label,
-    required IconData icon,
-    required Color color,
-    VoidCallback? onTap,
-  }) {
-    return Expanded(
-      child: Card(
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
-            child: Column(
-              children: [
-                Text(
-                  value,
-                  style: TextStyle(
-                    fontSize: 22,
-                    fontWeight: FontWeight.bold,
-                    color: color,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  label,
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(fontSize: 12),
-                ),
-                const SizedBox(height: 8),
-                Icon(icon, color: color, size: 20),
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final stacked =
+            constraints.maxWidth <
+            MediaQuery.textScalerOf(context).scale(13) * 21;
+        Widget stat(
+          int value,
+          String label, {
+          required Color color,
+          VoidCallback? onTap,
+          bool warning = false,
+        }) {
+          final count = Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (warning) ...[
+                Icon(LucideIcons.triangleAlert, size: 17, color: color),
+                const SizedBox(width: 4),
               ],
+              Flexible(
+                child: Text(
+                  '$value',
+                  style: theme.textTheme.titleLarge!.copyWith(color: color),
+                ),
+              ),
+            ],
+          );
+          final caption = Text(
+            label,
+            textAlign: stacked ? TextAlign.left : TextAlign.center,
+            style: theme.textTheme.bodyMedium!.copyWith(
+              fontSize: 13,
+              color: colors.onSurfaceVariant,
             ),
-          ),
-        ),
-      ),
-    );
-  }
+          );
+          return Material(
+            color: Colors.transparent,
+            child: InkWell(
+              onTap: onTap,
+              borderRadius: BorderRadius.circular(12),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 48),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    vertical: 6,
+                    horizontal: 4,
+                  ),
+                  child: stacked
+                      ? Row(
+                          children: [
+                            Expanded(flex: 2, child: caption),
+                            const SizedBox(width: 8),
+                            Flexible(child: count),
+                          ],
+                        )
+                      : Column(
+                          children: [count, const SizedBox(height: 3), caption],
+                        ),
+                ),
+              ),
+            ),
+          );
+        }
 
-  Widget _buildQuickActions() {
-    return Row(
-      children: [
-        Expanded(
-          child: OutlinedButton.icon(
-            onPressed: _showComingSoon,
-            icon: const Icon(Icons.restaurant_menu_outlined),
-            label: const Text('Przepisy'),
+        final stats = [
+          stat(
+            expiring,
+            'blisko terminu',
+            color: expiring > 0 ? colors.tertiary : colors.onSurface,
           ),
-        ),
-        const SizedBox(width: 12),
-        Expanded(
-          child: OutlinedButton.icon(
-            onPressed: () => navigateToTab(
-              context,
-              householdId: widget.householdId,
-              from: 0,
-              to: 2,
-            ),
-            icon: const Icon(Icons.shopping_basket_outlined),
-            label: const Text('Lista zakupów'),
+          stat(
+            total,
+            'w spiżarni',
+            color: colors.onSurface,
+            onTap: () => _openPantry(),
           ),
-        ),
-      ],
+          stat(
+            expired,
+            'po terminie',
+            color: expired > 0 ? colors.error : colors.onSurface,
+            warning: expired > 0,
+            onTap: () => _openPantry(onlyExpired: true),
+          ),
+        ];
+        if (stacked) return Column(children: stats);
+        return Row(
+          children: [
+            for (int i = 0; i < stats.length; i++) ...[
+              if (i != 0)
+                const SizedBox(height: 36, child: VerticalDivider(width: 1)),
+              Expanded(child: stats[i]),
+            ],
+          ],
+        );
+      },
     );
   }
 
   Widget _buildExpiringPreview(List<_HomeProduct> items) {
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    'Najbliższe terminy',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
-                  ),
-                ),
-                SizedBox(width: 8),
-                Icon(Icons.access_time, color: Colors.orange),
-              ],
-            ),
-            const SizedBox(height: 10),
-            Expanded(
-              child: items.isEmpty
-                  ? const Center(
-                      child: Text(
-                        'Brak produktów z terminem ważności.',
-                        textAlign: TextAlign.center,
-                      ),
-                    )
-                  : LayoutBuilder(
-                      builder: (context, constraints) {
-                        final textScale =
-                            MediaQuery.textScalerOf(context).scale(14) / 14;
-
-                        final rowHeight =
-                            76.0 * (textScale > 1 ? textScale : 1);
-
-                        final visibleCount = (constraints.maxHeight / rowHeight)
-                            .floor()
-                            .clamp(0, items.length)
-                            .toInt();
-
-                        if (visibleCount == 0) {
-                          return Center(
-                            child: Text(
-                              'Produkty z terminem: ${items.length}. '
-                              'Zobacz je w spiżarni.',
-                              textAlign: TextAlign.center,
-                            ),
-                          );
-                        }
-
-                        return Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: items
-                              .take(visibleCount)
-                              .map(
-                                (product) => SizedBox(
-                                  height: rowHeight,
-                                  child: _buildExpiringRow(product),
-                                ),
-                              )
-                              .toList(),
-                        );
-                      },
-                    ),
-            ),
-          ],
+    final colors = Theme.of(context).colorScheme;
+    if (items.isEmpty) {
+      return Material(
+        color: colors.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(24),
+        child: const Padding(
+          padding: EdgeInsets.all(24),
+          child: Text(
+            'Brak produktów z terminem ważności.',
+            textAlign: TextAlign.center,
+          ),
         ),
-      ),
-    );
-  }
-
-  Widget _buildThumbnail(_HomeProduct product, bool isSoon) {
-    final colors = Theme.of(context).colorScheme;
-    final color = isSoon ? Colors.red : colors.primary;
-    final imageUrl = product.imageUrl;
-
-    final placeholder = ColoredBox(
-      color: color.withValues(alpha: 0.12),
-      child: Center(
-        child: Icon(Icons.inventory_2_outlined, color: color, size: 26),
-      ),
-    );
-
-    return SizedBox.square(
-      dimension: 56,
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(12),
-        child: imageUrl == null
-            ? placeholder
-            : ColoredBox(
-                color: Colors.white,
-                child: CachedNetworkImage(
-                  imageUrl: imageUrl,
-                  fit: BoxFit.contain,
-                  httpHeaders: const {
-                    'User-Agent':
-                        'KuchniaPlus/1.0.0 '
-                        '(Android; grzegorzloban@gmail.com)',
-                  },
-                  placeholder: (context, url) => placeholder,
-                  errorWidget: (context, url, error) => placeholder,
-                ),
-              ),
-      ),
-    );
-  }
-
-  Widget _buildExpiringRow(_HomeProduct product) {
-    final colors = Theme.of(context).colorScheme;
-    final days = _daysUntil(product.expirationDate!);
-    final isSoon = days <= _soonDays;
-
-    final String label;
-
-    if (days == 0) {
-      label = 'Termin dzisiaj';
-    } else if (days == 1) {
-      label = 'Termin jutro';
-    } else {
-      label = 'Termin za $days dni';
+      );
     }
 
-    final Color dateColor = isSoon ? Colors.red : colors.onSurfaceVariant;
+    Widget tile(_HomeProduct product, {bool featured = false}) {
+      final days = _daysUntil(product.expirationDate!);
+      return ProductTile(
+        name: product.name,
+        quantity: product.quantityLabel,
+        category: product.category,
+        imageUrl: product.imageUrl,
+        date: product.expirationDate,
+        days: days,
+        isSoon: days <= _soonDays,
+        featured: featured,
+      );
+    }
 
-    return Row(
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _buildThumbnail(product, isSoon),
-        const SizedBox(width: 12),
-        Expanded(
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                product.name,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontWeight: FontWeight.w600),
-              ),
-              Text(
-                product.quantityLabel,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-              Text(
-                label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  color: dateColor,
-                  fontWeight: isSoon ? FontWeight.w700 : FontWeight.normal,
-                ),
-              ),
-            ],
+        tile(items.first, featured: true),
+        if (items.length > 1) ...[
+          const SizedBox(height: 12),
+          Material(
+            color: colors.surfaceContainerLow,
+            borderRadius: BorderRadius.circular(24),
+            clipBehavior: Clip.antiAlias,
+            child: Column(
+              children: [
+                for (int i = 1; i < items.length; i++) ...[
+                  if (i > 1) const Divider(indent: 82, endIndent: 16),
+                  tile(items[i]),
+                ],
+              ],
+            ),
           ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildPantryTile() {
-    return Card(
-      child: ListTile(
-        onTap: () => _openPantry(),
-        leading: const Icon(Icons.grid_view_outlined),
-        title: const Text(
-          'Spiżarnia',
-          style: TextStyle(fontWeight: FontWeight.bold),
-        ),
-        subtitle: const Text('Zobacz wszystkie produkty'),
-        trailing: const Icon(Icons.chevron_right),
-      ),
-    );
-  }
-
-  Widget _buildBottomButtons() {
-    return Row(
-      children: [
-        Expanded(
-          child: FilledButton.icon(
-            onPressed: _openAddProduct,
-            icon: const Icon(Icons.add),
-            label: const Text('Dodaj'),
-          ),
-        ),
-        const SizedBox(width: 12),
-        Expanded(
-          child: OutlinedButton.icon(
-            onPressed: () => _openPantry(),
-            icon: const Icon(Icons.edit_outlined),
-            label: const Text('Usuń / Edytuj'),
-          ),
-        ),
+        ],
       ],
     );
   }
@@ -523,6 +422,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
 class _HomeProduct {
   final String name;
+  final String category;
   final num? quantity;
   final String unit;
   final DateTime? expirationDate;
@@ -530,6 +430,7 @@ class _HomeProduct {
 
   const _HomeProduct({
     required this.name,
+    required this.category,
     required this.quantity,
     required this.unit,
     required this.expirationDate,
@@ -538,11 +439,13 @@ class _HomeProduct {
 
   factory _HomeProduct.fromMap(Map<String, dynamic> data) {
     final rawName = data['productName'];
+    final category = data['category'];
     final rawQuantity = data['quantity'];
     final rawUnit = data['unit'];
     final rawDate = data['expirationDate'];
 
     return _HomeProduct(
+      category: category is String ? category.trim() : 'Inne',
       name: rawName is String && rawName.trim().isNotEmpty
           ? rawName
           : 'Produkt bez nazwy',

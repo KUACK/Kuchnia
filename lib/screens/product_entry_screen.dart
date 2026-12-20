@@ -3,9 +3,12 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 
 import '../services/open_food_facts_service.dart';
+import '../widgets/product_actions.dart';
+import '../widgets/product_header.dart';
 
 class ProductEntryScreen extends StatefulWidget {
   final OpenFoodFactsService service;
@@ -261,7 +264,7 @@ class _ProductEntryScreenState extends State<ProductEntryScreen> {
     return const ColoredBox(
       color: Colors.black,
       child: Center(
-        child: Padding(
+        child: SingleChildScrollView(
           padding: EdgeInsets.all(20),
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -346,11 +349,7 @@ class _ProductEntryScreenState extends State<ProductEntryScreen> {
     return PopScope(
       canPop: !_isLeaving,
       child: Scaffold(
-        backgroundColor: colors.surface,
-        appBar: AppBar(
-          title: const Text('Dodaj produkt'),
-          backgroundColor: colors.surface,
-        ),
+        appBar: productHeader(context, const Text('Dodaj produkt')),
         body: SafeArea(
           child: LayoutBuilder(
             builder: (context, constraints) {
@@ -374,7 +373,16 @@ class _ProductEntryScreenState extends State<ProductEntryScreen> {
                         GestureDetector(
                           behavior: HitTestBehavior.opaque,
                           onTap: _handleTopTap,
-                          child: SizedBox(height: topSpace),
+                          child: SizedBox(
+                            height: topSpace,
+                            child: Center(
+                              child: Icon(
+                                LucideIcons.scanBarcode,
+                                color: colors.primary,
+                                size: 36,
+                              ),
+                            ),
+                          ),
                         ),
                         Center(child: _buildCamera(cameraSize)),
                         const SizedBox(height: 20),
@@ -412,15 +420,12 @@ class _ProductEntryScreenState extends State<ProductEntryScreen> {
                         const SizedBox(height: 32),
                         Padding(
                           padding: const EdgeInsets.symmetric(horizontal: 24),
-                          child: OutlinedButton.icon(
+                          child: SecondaryAction(
                             onPressed: _controlsBlocked
                                 ? null
                                 : _continueManually,
-                            icon: const Icon(Icons.edit_outlined),
-                            label: const Padding(
-                              padding: EdgeInsets.symmetric(vertical: 14),
-                              child: Text('Dodaj produkt ręcznie'),
-                            ),
+                            icon: LucideIcons.pencil,
+                            label: 'Dodaj produkt ręcznie',
                           ),
                         ),
                         const SizedBox(height: 24),

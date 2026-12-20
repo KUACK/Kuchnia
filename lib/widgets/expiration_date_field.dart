@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
+
+import 'product_actions.dart';
 
 class ExpirationDateField extends StatelessWidget {
   final DateTime? date;
@@ -71,54 +74,124 @@ class ExpirationDateField extends StatelessWidget {
         ? null
         : 'Termin: ${_formatDate(currentDate)}';
 
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final reducedMotion = MediaQuery.disableAnimationsOf(context);
+    final calendar = SecondaryAction(
+      onPressed: enabled ? () => _chooseDate(context) : null,
+      icon: LucideIcons.calendarDays,
+      label: 'Wybierz datę',
+    );
+    final camera = SecondaryAction(
+      onPressed: enabled ? onScanRequested : null,
+      icon: LucideIcons.camera,
+      label: 'Odczytaj datę',
+    );
+
+    Widget shortcut(String label, bool selected, VoidCallback select) {
+      return ChoiceChip(
+        label: Text(label),
+        selected: selected,
+        onSelected: enabled ? (_) => select() : null,
+        backgroundColor: colors.surfaceContainerLow,
+        selectedColor: colors.primaryContainer,
+        checkmarkColor: colors.primary,
+        showCheckmark: true,
+        labelStyle: theme.textTheme.titleMedium!.copyWith(
+          fontSize: 14,
+          color: enabled ? colors.primary : theme.disabledColor,
+        ),
+        side: WidgetStateBorderSide.resolveWith(
+          (states) => states.contains(WidgetState.focused)
+              ? BorderSide(color: colors.primary, width: 2)
+              : BorderSide.none,
+        ),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(13)),
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 10),
+        labelPadding: const EdgeInsets.symmetric(horizontal: 5),
+        materialTapTargetSize: MaterialTapTargetSize.padded,
+        chipAnimationStyle: reducedMotion
+            ? ChipAnimationStyle(
+                selectAnimation: AnimationStyle.noAnimation,
+                avatarDrawerAnimation: AnimationStyle.noAnimation,
+                enableAnimation: AnimationStyle.noAnimation,
+              )
+            : null,
+      );
+    }
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text('Termin ważności', style: Theme.of(context).textTheme.titleMedium),
-        const SizedBox(height: 10),
         Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
           spacing: 8,
-          runSpacing: 8,
+          runSpacing: 4,
           children: [
-            for (final days in const [3, 10, 30, 90])
-              ChoiceChip(
-                label: Text('+$days dni'),
-                selected: _matchesDays(days),
-                onSelected: enabled
-                    ? (_) => onDateSelected(_dateAfter(days))
-                    : null,
-              ),
-            ChoiceChip(
-              label: const Text('Bez terminu'),
-              selected: withoutExpirationDate,
-              onSelected: enabled ? (_) => onWithoutExpirationDate() : null,
+            Text(
+              'Termin ważności',
+              style: theme.textTheme.titleLarge!.copyWith(fontSize: 20),
+            ),
+            AnimatedSwitcher(
+              duration: reducedMotion
+                  ? Duration.zero
+                  : const Duration(milliseconds: 160),
+              child: selectionText == null
+                  ? null
+                  : Semantics(
+                      key: ValueKey(selectionText),
+                      liveRegion: true,
+                      child: Text(
+                        selectionText,
+                        style: theme.textTheme.bodyMedium!.copyWith(
+                          color: colors.primary,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
             ),
           ],
         ),
         const SizedBox(height: 12),
-        OutlinedButton.icon(
-          onPressed: enabled ? () => _chooseDate(context) : null,
-          icon: const Icon(Icons.calendar_month_outlined),
-          label: const Padding(
-            padding: EdgeInsets.symmetric(vertical: 12),
-            child: Text('Wybierz konkretną datę'),
+        if (onScanRequested == null)
+          calendar
+        else
+          LayoutBuilder(
+            builder: (context, constraints) {
+              if (constraints.maxWidth <
+                  112 + MediaQuery.textScalerOf(context).scale(15) * 14) {
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [calendar, const SizedBox(height: 8), camera],
+                );
+              }
+              return Row(
+                children: [
+                  Expanded(child: calendar),
+                  const SizedBox(width: 8),
+                  Expanded(child: camera),
+                ],
+              );
+            },
           ),
-        ),
-        if (onScanRequested != null) ...[
-          const SizedBox(height: 8),
-          OutlinedButton.icon(
-            onPressed: enabled ? onScanRequested : null,
-            icon: const Icon(Icons.document_scanner_outlined),
-            label: const Padding(
-              padding: EdgeInsets.symmetric(vertical: 12),
-              child: Text('Odczytaj datę aparatem'),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 8,
+          children: [
+            for (final days in const [3, 10, 30, 90])
+              shortcut(
+                '+$days dni',
+                _matchesDays(days),
+                () => onDateSelected(_dateAfter(days)),
+              ),
+            shortcut(
+              'Bez terminu',
+              withoutExpirationDate,
+              onWithoutExpirationDate,
             ),
-          ),
-        ],
-        if (selectionText != null) ...[
-          const SizedBox(height: 8),
-          Text(selectionText),
-        ],
+          ],
+        ),
       ],
     );
   }

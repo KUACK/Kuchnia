@@ -1,11 +1,14 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
-
-import '../widgets/expiration_date_field.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../models/package_size.dart';
 import '../services/open_food_facts_service.dart';
+import '../widgets/expiration_date_field.dart';
+import '../widgets/product_actions.dart';
+import '../widgets/product_fields.dart';
+import '../widgets/product_header.dart';
 import 'product_entry_screen.dart';
 import 'expiration_date_scan_screen.dart';
 
@@ -521,15 +524,52 @@ class _AddProductScreenState extends State<AddProductScreen> {
     required List<String> options,
     required ValueChanged<String> onChanged,
     Key? fieldKey,
+    bool inline = true,
   }) {
+    final theme = Theme.of(context);
     return DropdownButtonFormField<String>(
       key: fieldKey,
       initialValue: value,
       isExpanded: true,
-      decoration: InputDecoration(
-        labelText: label,
-        border: const OutlineInputBorder(),
-      ),
+      isDense: !inline,
+      style: theme.textTheme.titleMedium,
+      icon: const Icon(LucideIcons.chevronDown, size: 18),
+      borderRadius: BorderRadius.circular(15),
+      decoration: inline
+          ? const InputDecoration(
+              contentPadding: EdgeInsets.zero,
+              border: InputBorder.none,
+              enabledBorder: InputBorder.none,
+            )
+          : InputDecoration(labelText: label),
+      selectedItemBuilder: inline
+          ? (context) => [
+              for (final option in options)
+                ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 48),
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: SizedBox(
+                      width: double.infinity,
+                      child: Wrap(
+                        alignment: WrapAlignment.spaceBetween,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        spacing: 8,
+                        children: [
+                          Text(
+                            label,
+                            style: theme.textTheme.bodyMedium!.copyWith(
+                              color: theme.colorScheme.onSurfaceVariant,
+                            ),
+                          ),
+                          Text(option),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+            ]
+          : null,
       items: options.map((option) {
         return DropdownMenuItem<String>(value: option, child: Text(option));
       }).toList(),
@@ -547,72 +587,173 @@ class _AddProductScreenState extends State<AddProductScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Expanded(
-              child: TextFormField(
-                controller: _packageSizeController,
-                enabled: !_isSaving && !_isLookupOpen,
-                keyboardType: const TextInputType.numberWithOptions(
-                  decimal: true,
-                ),
-                decoration: const InputDecoration(
-                  labelText: 'Wielkość opakowania',
-                  hintText: 'np. 400',
-                  border: OutlineInputBorder(),
-                ),
-                validator: (value) {
-                  final size = _parseNumber(value);
-
-                  if (size == null ||
-                      !size.isFinite ||
-                      size <= 0 ||
-                      size > 1000000) {
-                    return 'Podaj wartość większą od 0, maks. 1 mln.';
-                  }
-
-                  return null;
-                },
-                onChanged: (_) => setState(() {}),
-              ),
+        PackageFields(
+          size: TextFormField(
+            controller: _packageSizeController,
+            enabled: !_isSaving && !_isLookupOpen,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            decoration: const InputDecoration(
+              labelText: 'Wielkość opakowania',
+              hintText: 'np. 400',
             ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: _dropdown(
-                fieldKey: ValueKey('package-unit-$_unit'),
-                label: 'Jednostka',
-                value: _unit,
-                options: _units,
+            validator: (value) {
+              final size = _parseNumber(value);
+
+              if (size == null ||
+                  !size.isFinite ||
+                  size <= 0 ||
+                  size > 1000000) {
+                return 'Podaj wartość większą od 0, maks. 1 mln.';
+              }
+
+              return null;
+            },
+            onChanged: (_) => setState(() {}),
+          ),
+          unit: _dropdown(
+            fieldKey: ValueKey('package-unit-$_unit'),
+            label: 'Jednostka',
+            inline: false,
+            value: _unit,
+            options: _units,
+            onChanged: (value) {
+              setState(() {
+                _unit = value;
+              });
+            },
+          ),
+        ),
+        const SizedBox(height: 10),
+        ProductFieldGroup(
+          child: TextFormField(
+            controller: _packageCountController,
+            enabled: !_isSaving && !_isLookupOpen,
+            keyboardType: TextInputType.number,
+            decoration: const InputDecoration(labelText: 'Liczba opakowań'),
+            validator: (value) {
+              final count = _parsePackageCount(value);
+
+              if (count == null || count < 1 || count > 1000000) {
+                return 'Podaj całkowitą liczbę od 1 do 1 mln.';
+              }
+
+              return null;
+            },
+            onChanged: (_) => setState(() {}),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildFormFields() {
+    final catalogProduct = _catalogProduct;
+    final theme = Theme.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (catalogProduct != null) ...[
+          _buildCatalogPreview(catalogProduct),
+          const SizedBox(height: 12),
+        ],
+        if (_lookupMessage != null) ...[
+          Text(
+            _lookupMessage!,
+            style: theme.textTheme.bodyMedium!.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
+          const SizedBox(height: 12),
+        ],
+        ProductFieldGroup(
+          child: TextFormField(
+            controller: _nameController,
+            enabled: !_isSaving && !_isLookupOpen,
+            maxLength: 120,
+            textCapitalization: TextCapitalization.sentences,
+            decoration: MediaQuery.textScalerOf(context).scale(16) > 24
+                ? const InputDecoration(
+                    labelText: 'Nazwa produktu',
+                    hintText: 'np. Jogurt grecki (Krasnystaw)',
+                  )
+                : InputDecoration(
+                    label: Row(
+                      children: [
+                        const Expanded(child: Text('Nazwa produktu')),
+                        ValueListenableBuilder<TextEditingValue>(
+                          valueListenable: _nameController,
+                          builder: (context, value, child) => Text(
+                            '${value.text.characters.length}/120',
+                            style: const TextStyle(fontSize: 16),
+                          ),
+                        ),
+                      ],
+                    ),
+                    counterText: '',
+                    hintText: 'np. Jogurt grecki (Krasnystaw)',
+                  ),
+            validator: (value) {
+              final name = value?.trim() ?? '';
+
+              if (name.isEmpty) {
+                return 'Wpisz nazwę produktu.';
+              }
+
+              if (name.length > 120) {
+                return 'Maksymalnie 120 znaków.';
+              }
+
+              return null;
+            },
+          ),
+        ),
+        const SizedBox(height: 10),
+        _buildPackagingFields(),
+        const SizedBox(height: 24),
+        _buildExpirationDateField(),
+        const SizedBox(height: 16),
+        ProductFieldGroup(
+          child: Column(
+            children: [
+              _dropdown(
+                fieldKey: ValueKey('product-category-$_category'),
+                label: 'Kategoria',
+                value: _category,
+                options: _categories,
                 onChanged: (value) {
                   setState(() {
-                    _unit = value;
+                    _category = value;
+                    _categoryWasSelectedManually = true;
+                    _suggestStorageLocation();
                   });
                 },
               ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 16),
-        TextFormField(
-          controller: _packageCountController,
-          enabled: !_isSaving && !_isLookupOpen,
-          keyboardType: TextInputType.number,
-          decoration: const InputDecoration(
-            labelText: 'Liczba opakowań',
-            border: OutlineInputBorder(),
+              const Divider(),
+              _dropdown(
+                fieldKey: ValueKey('storage-location-$_storageLocation'),
+                label: 'Miejsce przechowywania',
+                value: _storageLocation,
+                options: _locations,
+                onChanged: (value) {
+                  setState(() {
+                    _storageLocation = value;
+                    _storageLocationWasSelectedManually = true;
+                  });
+                },
+              ),
+            ],
           ),
-          validator: (value) {
-            final count = _parsePackageCount(value);
-
-            if (count == null || count < 1 || count > 1000000) {
-              return 'Podaj całkowitą liczbę od 1 do 1 mln.';
-            }
-
-            return null;
-          },
-          onChanged: (_) => setState(() {}),
         ),
+        if (_errorMessage != null) ...[
+          const SizedBox(height: 16),
+          Semantics(
+            liveRegion: true,
+            child: Text(
+              _errorMessage!,
+              style: TextStyle(color: theme.colorScheme.error),
+            ),
+          ),
+        ],
       ],
     );
   }
@@ -623,128 +764,24 @@ class _AddProductScreenState extends State<AddProductScreen> {
       return const Scaffold(body: Center(child: CircularProgressIndicator()));
     }
 
-    final catalogProduct = _catalogProduct;
-
+    // Scaffold removes the bottom inset from its resized body.
+    final keyboardVisible = MediaQuery.viewInsetsOf(context).bottom > 0;
     return PopScope(
       canPop: !_isSaving,
       child: Scaffold(
-        appBar: AppBar(title: const Text('Dodaj produkt')),
+        appBar: productHeader(context, const Text('Dodaj produkt')),
         body: SafeArea(
           child: Center(
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 600),
               child: Form(
                 key: _formKey,
-                child: ListView(
-                  padding: const EdgeInsets.all(20),
-                  children: [
-                    OutlinedButton.icon(
-                      onPressed: _isSaving || _isLookupOpen
-                          ? null
-                          : _lookupProduct,
-                      icon: const Icon(Icons.barcode_reader),
-                      label: const Padding(
-                        padding: EdgeInsets.symmetric(vertical: 12),
-                        child: Text('Wyszukaj po kodzie'),
-                      ),
-                    ),
-                    if (catalogProduct != null) ...[
-                      const SizedBox(height: 16),
-                      _buildCatalogPreview(catalogProduct),
-                    ],
-                    if (_lookupMessage != null) ...[
-                      const SizedBox(height: 12),
-                      Text(
-                        _lookupMessage!,
-                        style: Theme.of(context).textTheme.bodySmall,
-                      ),
-                    ],
-                    const SizedBox(height: 20),
-                    TextFormField(
-                      controller: _nameController,
-                      enabled: !_isSaving && !_isLookupOpen,
-                      maxLength: 120,
-                      textCapitalization: TextCapitalization.sentences,
-                      decoration: const InputDecoration(
-                        labelText: 'Nazwa produktu',
-                        hintText: 'np. Jogurt grecki (Krasnystaw)',
-                        border: OutlineInputBorder(),
-                      ),
-                      validator: (value) {
-                        final name = value?.trim() ?? '';
-
-                        if (name.isEmpty) {
-                          return 'Wpisz nazwę produktu.';
-                        }
-
-                        if (name.length > 120) {
-                          return 'Maksymalnie 120 znaków.';
-                        }
-
-                        return null;
-                      },
-                    ),
-                    const SizedBox(height: 16),
-                    _buildPackagingFields(),
-                    const SizedBox(height: 20),
-                    _dropdown(
-                      fieldKey: ValueKey('product-category-$_category'),
-                      label: 'Kategoria',
-                      value: _category,
-                      options: _categories,
-                      onChanged: (value) {
-                        setState(() {
-                          _category = value;
-                          _categoryWasSelectedManually = true;
-                          _suggestStorageLocation();
-                        });
-                      },
-                    ),
-                    const SizedBox(height: 20),
-                    _dropdown(
-                      fieldKey: ValueKey('storage-location-$_storageLocation'),
-                      label: 'Miejsce przechowywania',
-                      value: _storageLocation,
-                      options: _locations,
-                      onChanged: (value) {
-                        setState(() {
-                          _storageLocation = value;
-                          _storageLocationWasSelectedManually = true;
-                        });
-                      },
-                    ),
-
-                    const SizedBox(height: 20),
-                    _buildExpirationDateField(),
-                    if (_errorMessage != null) ...[
-                      const SizedBox(height: 16),
-                      Text(
-                        _errorMessage!,
-                        style: TextStyle(
-                          color: Theme.of(context).colorScheme.error,
-                        ),
-                      ),
-                    ],
-                    const SizedBox(height: 28),
-                    FilledButton.icon(
-                      onPressed: _isSaving || _isLookupOpen
-                          ? null
-                          : _saveProduct,
-                      icon: _isSaving
-                          ? const SizedBox(
-                              width: 20,
-                              height: 20,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            )
-                          : const Icon(Icons.save_outlined),
-                      label: Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 14),
-                        child: Text(
-                          _isSaving ? 'Zapisywanie...' : 'Zapisz produkt',
-                        ),
-                      ),
-                    ),
-                  ],
+                child: ProductFormLayout(
+                  keyboardVisible: keyboardVisible,
+                  onScan: _isSaving || _isLookupOpen ? null : _lookupProduct,
+                  onSave: _isSaving || _isLookupOpen ? null : _saveProduct,
+                  saving: _isSaving,
+                  fields: _buildFormFields(),
                 ),
               ),
             ),

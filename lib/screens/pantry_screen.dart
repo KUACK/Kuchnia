@@ -1,10 +1,13 @@
 import 'dart:async';
 
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../widgets/app_nav_bar.dart';
+import '../widgets/product_actions.dart';
+import '../widgets/product_header.dart';
+import '../widgets/product_tile.dart';
 import 'add_product_screen.dart';
 import 'edit_product_screen.dart';
 import 'product_details_screen.dart';
@@ -20,11 +23,13 @@ class _PendingDelete {
 class PantryScreen extends StatefulWidget {
   final String householdId;
   final bool onlyExpired;
+  final bool showBackButton;
 
   const PantryScreen({
     super.key,
     required this.householdId,
     this.onlyExpired = false,
+    this.showBackButton = true,
   });
 
   @override
@@ -243,13 +248,6 @@ class _PantryScreenState extends State<PantryScreen> {
     return value is Timestamp ? value.toDate() : null;
   }
 
-  String _formatDate(DateTime date) {
-    final day = date.day.toString().padLeft(2, '0');
-    final month = date.month.toString().padLeft(2, '0');
-
-    return '$day.$month.${date.year}';
-  }
-
   String _formatQuantity(dynamic value) {
     if (value is! num || !value.isFinite) return '—';
 
@@ -274,32 +272,6 @@ class _PantryScreenState extends State<PantryScreen> {
     final expiry = DateTime.utc(date.year, date.month, date.day);
 
     return expiry.difference(today).inDays;
-  }
-
-  IconData _categoryIcon(String category) {
-    return switch (category) {
-      'Nabiał' => Icons.egg_alt_outlined,
-      'Mięso i ryby' => Icons.set_meal_outlined,
-      'Warzywa' => Icons.eco_outlined,
-      'Owoce' => Icons.apple_outlined,
-      'Pieczywo' => Icons.bakery_dining_outlined,
-      'Produkty suche' => Icons.grain_outlined,
-      'Napoje' => Icons.local_drink_outlined,
-      _ => Icons.inventory_2_outlined,
-    };
-  }
-
-  Color _categoryColor(String category) {
-    return switch (category) {
-      'Nabiał' => Colors.blue,
-      'Mięso i ryby' => Colors.deepOrange,
-      'Warzywa' => Colors.green,
-      'Owoce' => Colors.pink,
-      'Pieczywo' => Colors.brown,
-      'Produkty suche' => Colors.amber.shade800,
-      'Napoje' => Colors.teal,
-      _ => Theme.of(context).colorScheme.primary,
-    };
   }
 
   String _quantityLabel(Map<String, dynamic> data) {
@@ -348,103 +320,9 @@ class _PantryScreenState extends State<PantryScreen> {
     return url;
   }
 
-  Widget _categoryPlaceholder(String category) {
-    final color = _categoryColor(category);
-
-    return ColoredBox(
-      color: color.withValues(alpha: 0.12),
-      child: Center(
-        child: Icon(_categoryIcon(category), color: color, size: 28),
-      ),
-    );
-  }
-
-  Widget _buildThumbnail(Map<String, dynamic> data, String category) {
-    final imageUrl = _imageUrl(data);
-
-    return SizedBox.square(
-      dimension: 56,
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(12),
-        child: imageUrl == null
-            ? _categoryPlaceholder(category)
-            : ColoredBox(
-                color: Colors.white,
-                child: CachedNetworkImage(
-                  imageUrl: imageUrl,
-                  fit: BoxFit.contain,
-                  httpHeaders: const {
-                    'User-Agent':
-                        'KuchniaPlus/1.0.0 '
-                        '(Android; grzegorzloban@gmail.com)',
-                  },
-                  placeholder: (context, url) {
-                    return _categoryPlaceholder(category);
-                  },
-                  errorWidget: (context, url, error) {
-                    return _categoryPlaceholder(category);
-                  },
-                ),
-              ),
-      ),
-    );
-  }
-
-  Widget _buildExpiry(DateTime? date) {
-    final colors = Theme.of(context).colorScheme;
-
-    Color color = colors.onSurfaceVariant;
-    String label = 'Bez terminu';
-    IconData icon = Icons.event_outlined;
-
-    if (date != null) {
-      final days = _daysUntil(date);
-
-      if (days < 0) {
-        color = colors.error;
-        icon = Icons.warning_amber_rounded;
-        label = days == -1 ? '1 dzień po terminie' : '${-days} dni po terminie';
-      } else if (days == 0) {
-        color = Colors.orange.shade800;
-        icon = Icons.schedule;
-        label = 'Termin dzisiaj';
-      } else if (days == 1) {
-        color = Colors.orange.shade800;
-        icon = Icons.schedule;
-        label = 'Termin jutro';
-      } else if (days <= 3) {
-        color = Colors.orange.shade800;
-        icon = Icons.schedule;
-        label = 'Termin za $days dni';
-      } else {
-        color = colors.primary;
-        label = 'Termin za $days dni';
-      }
-    }
-
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Icon(icon, size: 14, color: color),
-        const SizedBox(width: 4),
-        Flexible(
-          child: Text(
-            label,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              color: color,
-              fontSize: 12,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-
   Widget _swipeBackground({
     required Color color,
+    required Color foreground,
     required IconData icon,
     required String label,
     required Alignment alignment,
@@ -452,19 +330,16 @@ class _PantryScreenState extends State<PantryScreen> {
     return Container(
       alignment: alignment,
       padding: const EdgeInsets.symmetric(horizontal: 20),
-      decoration: BoxDecoration(
-        color: color,
-        borderRadius: BorderRadius.circular(16),
-      ),
+      color: color,
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, color: Colors.white),
+          Icon(icon, color: foreground),
           const SizedBox(width: 8),
           Text(
             label,
-            style: const TextStyle(
-              color: Colors.white,
+            style: TextStyle(
+              color: foreground,
               fontSize: 16,
               fontWeight: FontWeight.w700,
             ),
@@ -482,84 +357,36 @@ class _PantryScreenState extends State<PantryScreen> {
     final category = _text(data['category'], 'Inne');
     final date = _expirationDate(data);
 
-    final quantity = _quantityLabel(data);
-    final details = date == null
-        ? quantity
-        : '$quantity · ${_formatDate(date)}';
-
-    final card = Card(
-      margin: EdgeInsets.zero,
-      elevation: 0,
-      color: colors.surfaceContainerLow,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
-        side: BorderSide(color: colors.outlineVariant),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: () => _openDetails(document),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-          child: Row(
-            children: [
-              _buildThumbnail(data, category),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      name,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      details,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: colors.onSurfaceVariant,
-                        fontSize: 12,
-                      ),
-                    ),
-                    const SizedBox(height: 3),
-                    _buildExpiry(date),
-                  ],
-                ),
-              ),
-              Icon(
-                Icons.chevron_right,
-                color: colors.onSurfaceVariant,
-                size: 18,
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
+    final days = date == null ? null : _daysUntil(date);
 
     return Dismissible(
       key: ValueKey(document.id),
       direction: DismissDirection.horizontal,
       background: _swipeBackground(
-        color: Colors.blue.shade600,
-        icon: Icons.edit_outlined,
+        color: colors.primary,
+        foreground: colors.onPrimary,
+        icon: LucideIcons.pencil,
         label: 'Edytuj',
         alignment: Alignment.centerLeft,
       ),
       secondaryBackground: _swipeBackground(
-        color: Colors.red.shade600,
-        icon: Icons.delete_outline,
+        color: colors.error,
+        foreground: colors.onError,
+        icon: LucideIcons.trash2,
         label: 'Usuń',
         alignment: Alignment.centerRight,
       ),
       confirmDismiss: (direction) => _handleSwipe(document, direction),
-      child: card,
+      child: ProductTile(
+        name: name,
+        category: category,
+        imageUrl: _imageUrl(data),
+        quantity: _quantityLabel(data),
+        date: date,
+        days: days,
+        isSoon: days != null && days >= 0 && days <= 3,
+        onTap: () => _openDetails(document),
+      ),
     );
   }
 
@@ -652,7 +479,7 @@ class _PantryScreenState extends State<PantryScreen> {
           final code = error is FirebaseException ? error.code : 'nieznany';
 
           return Center(
-            child: Padding(
+            child: SingleChildScrollView(
               padding: const EdgeInsets.all(24),
               child: Text(
                 'Nie udało się odczytać produktów.\n\n'
@@ -698,31 +525,47 @@ class _PantryScreenState extends State<PantryScreen> {
         });
 
         if (products.isEmpty) {
-          return _buildEmptyState();
+          return Center(
+            child: SingleChildScrollView(child: _buildEmptyState()),
+          );
         }
 
         return Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 700),
-            child: ListView.separated(
-              padding: const EdgeInsets.fromLTRB(12, 12, 12, 100),
+            child: ListView.builder(
+              padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
               itemCount: products.length + 1,
-              separatorBuilder: (context, index) {
-                return const SizedBox(height: 8);
-              },
               itemBuilder: (context, index) {
+                final colors = Theme.of(context).colorScheme;
                 if (index == 0) {
                   return Padding(
-                    padding: const EdgeInsets.only(left: 4),
+                    padding: const EdgeInsets.only(bottom: 20),
                     child: Text(
-                      'Pozycje: ${products.length} · '
-                      'od najbliższego terminu',
-                      style: Theme.of(context).textTheme.bodySmall,
+                      'Pozycje: ${products.length} · od najbliższego terminu',
+                      style: Theme.of(context).textTheme.bodyMedium!.copyWith(
+                        color: colors.onSurfaceVariant,
+                      ),
                     ),
                   );
                 }
-
-                return _buildProduct(products[index - 1]);
+                final last = index == products.length;
+                const radius = Radius.circular(24);
+                return ClipRRect(
+                  borderRadius: BorderRadius.vertical(
+                    top: index == 1 ? radius : Radius.zero,
+                    bottom: last ? radius : Radius.zero,
+                  ),
+                  child: ColoredBox(
+                    color: colors.surfaceContainerLow,
+                    child: Column(
+                      children: [
+                        _buildProduct(products[index - 1]),
+                        if (!last) const Divider(indent: 82, endIndent: 16),
+                      ],
+                    ),
+                  ),
+                );
               },
             ),
           ),
@@ -734,13 +577,10 @@ class _PantryScreenState extends State<PantryScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: Text(widget.onlyExpired ? 'Produkty po terminie' : 'Spiżarnia'),
-      ),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: _openAddProduct,
-        icon: const Icon(Icons.add),
-        label: const Text('Dodaj produkt'),
+      appBar: productHeader(
+        context,
+        Text(widget.onlyExpired ? 'Produkty po terminie' : 'Spiżarnia'),
+        showBack: widget.showBackButton,
       ),
       bottomNavigationBar: widget.onlyExpired
           ? null
@@ -749,11 +589,14 @@ class _PantryScreenState extends State<PantryScreen> {
         child: Column(
           children: [
             AnimatedSize(
-              duration: const Duration(milliseconds: 200),
+              duration: MediaQuery.disableAnimationsOf(context)
+                  ? Duration.zero
+                  : const Duration(milliseconds: 200),
               alignment: Alignment.topCenter,
               child: _buildUndoBar(),
             ),
             Expanded(child: _buildList()),
+            AddProductBar(onPressed: _openAddProduct),
           ],
         ),
       ),
