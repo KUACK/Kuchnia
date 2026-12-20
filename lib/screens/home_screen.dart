@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../widgets/app_nav_bar.dart';
+import '../widgets/home_dashboard.dart';
 import '../widgets/product_actions.dart';
 import '../widgets/product_header.dart';
 import '../widgets/product_tile.dart';
@@ -189,11 +190,18 @@ class _HomeScreenState extends State<HomeScreen> {
                   child: Center(
                     child: ConstrainedBox(
                       constraints: const BoxConstraints(maxWidth: 700),
-                      child: _buildDashboard(
-                        upcoming,
-                        total: products.length,
-                        expiring: soonCount,
-                        expired: expired.length,
+                      child: HomeDashboard(
+                        productCount: upcoming.length,
+                        productBuilder: (context, index) => _buildExpiringTile(
+                          upcoming[index],
+                          featured: index == 0,
+                        ),
+                        stats: _buildStatsRow(
+                          total: products.length,
+                          expiring: soonCount,
+                          expired: expired.length,
+                        ),
+                        onEdit: () => _openPantry(),
                       ),
                     ),
                   ),
@@ -215,48 +223,6 @@ class _HomeScreenState extends State<HomeScreen> {
           );
         },
       ),
-    );
-  }
-
-  Widget _buildDashboard(
-    List<_HomeProduct> upcoming, {
-    required int total,
-    required int expiring,
-    required int expired,
-  }) {
-    final theme = Theme.of(context);
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        // Reserve space for the heading, featured product, counters and edit action.
-        const fixedContentHeight = 360.0;
-        final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
-        final rowHeight = 88 * (scale > 1 ? scale : 1);
-        final remaining = constraints.maxHeight - fixedContentHeight;
-        final count = remaining > 0 ? 1 + (remaining / rowHeight).floor() : 1;
-        return ListView(
-          padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
-          children: [
-            Text('Najbliższe terminy', style: theme.textTheme.titleLarge),
-            const SizedBox(height: 14),
-            _buildExpiringPreview(upcoming.take(count).toList()),
-            const SizedBox(height: 24),
-            _buildStatsRow(total: total, expiring: expiring, expired: expired),
-            const SizedBox(height: 16),
-            Center(
-              child: TextButton.icon(
-                onPressed: () => _openPantry(),
-                icon: const Icon(LucideIcons.pencil, size: 17),
-                label: Text(
-                  'Usuń / Edytuj',
-                  style: theme.textTheme.titleMedium!.copyWith(
-                    color: theme.colorScheme.primary,
-                  ),
-                ),
-              ),
-            ),
-          ],
-        );
-      },
     );
   }
 
@@ -365,57 +331,17 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  Widget _buildExpiringPreview(List<_HomeProduct> items) {
-    final colors = Theme.of(context).colorScheme;
-    if (items.isEmpty) {
-      return Material(
-        color: colors.surfaceContainerLow,
-        borderRadius: BorderRadius.circular(24),
-        child: const Padding(
-          padding: EdgeInsets.all(24),
-          child: Text(
-            'Brak produktów z terminem ważności.',
-            textAlign: TextAlign.center,
-          ),
-        ),
-      );
-    }
-
-    Widget tile(_HomeProduct product, {bool featured = false}) {
-      final days = _daysUntil(product.expirationDate!);
-      return ProductTile(
-        name: product.name,
-        quantity: product.quantityLabel,
-        category: product.category,
-        imageUrl: product.imageUrl,
-        date: product.expirationDate,
-        days: days,
-        isSoon: days <= _soonDays,
-        featured: featured,
-      );
-    }
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        tile(items.first, featured: true),
-        if (items.length > 1) ...[
-          const SizedBox(height: 12),
-          Material(
-            color: colors.surfaceContainerLow,
-            borderRadius: BorderRadius.circular(24),
-            clipBehavior: Clip.antiAlias,
-            child: Column(
-              children: [
-                for (int i = 1; i < items.length; i++) ...[
-                  if (i > 1) const Divider(indent: 82, endIndent: 16),
-                  tile(items[i]),
-                ],
-              ],
-            ),
-          ),
-        ],
-      ],
+  Widget _buildExpiringTile(_HomeProduct product, {required bool featured}) {
+    final days = _daysUntil(product.expirationDate!);
+    return ProductTile(
+      name: product.name,
+      quantity: product.quantityLabel,
+      category: product.category,
+      imageUrl: product.imageUrl,
+      date: product.expirationDate,
+      days: days,
+      isSoon: days <= _soonDays,
+      featured: featured,
     );
   }
 }

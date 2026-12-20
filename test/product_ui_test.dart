@@ -6,6 +6,7 @@ import 'package:kuchnia/services/open_food_facts_service.dart';
 import 'package:kuchnia/theme/kuchnia_theme.dart';
 import 'package:kuchnia/widgets/app_nav_bar.dart';
 import 'package:kuchnia/widgets/expiration_date_field.dart';
+import 'package:kuchnia/widgets/home_dashboard.dart';
 import 'package:kuchnia/widgets/product_actions.dart';
 import 'package:kuchnia/widgets/product_tile.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -25,6 +26,65 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
     addTearDown(tester.view.resetPhysicalSize);
   }
+
+  testWidgets(
+    'Start: przewijanie produktów nie przesuwa liczników i przycisków',
+    (tester) async {
+      size(tester, 360);
+      var edited = false;
+
+      Future<void> showProducts(int count) async {
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: kuchniaTheme(Brightness.light),
+            home: Scaffold(
+              body: Column(
+                children: [
+                  Expanded(
+                    child: HomeDashboard(
+                      productCount: count,
+                      productBuilder: (_, index) => SizedBox(
+                        height: index == 0 ? 145 : 88,
+                        child: Center(child: Text('Produkt $index')),
+                      ),
+                      stats: const SizedBox(
+                        height: 60,
+                        child: Center(child: Text('w spiżarni')),
+                      ),
+                      onEdit: () => edited = true,
+                    ),
+                  ),
+                  AddProductBar(onPressed: () {}),
+                ],
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+      }
+
+      await showProducts(1);
+      final edit = find.text('Usuń / Edytuj');
+      final stats = find.text('w spiżarni');
+      final editY = tester.getCenter(edit).dy;
+      final statsY = tester.getCenter(stats).dy;
+      expect(
+        tester.getTopLeft(find.byType(AddProductBar)).dy - editY,
+        inInclusiveRange(20, 32),
+      );
+      expect(editY - statsY, inInclusiveRange(50, 70));
+
+      await showProducts(19);
+      expect(tester.getCenter(find.text('Produkt 2')).dy, lessThan(statsY));
+      await tester.scrollUntilVisible(find.text('Produkt 18'), 250);
+      await tester.pumpAndSettle();
+      expect(tester.getCenter(find.text('Produkt 18')).dy, lessThan(statsY));
+      expect(tester.getCenter(stats).dy, statsY);
+      expect(tester.getCenter(edit).dy, editY);
+      await tester.tap(edit);
+      expect(edited, isTrue);
+    },
+  );
 
   for (final brightness in Brightness.values) {
     for (final width in [320.0, 390.0, 412.0]) {
