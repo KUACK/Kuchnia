@@ -4,9 +4,11 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 
+import '../widgets/app_nav_bar.dart';
 import 'add_product_screen.dart';
 import 'pantry_screen.dart';
 import 'profile_screen.dart';
+import '../navigation/app_navigation.dart';
 
 class HomeScreen extends StatefulWidget {
   final String householdId;
@@ -203,35 +205,16 @@ class _HomeScreenState extends State<HomeScreen> {
           );
         },
       ),
-      bottomNavigationBar: NavigationBar(
+      bottomNavigationBar: AppNavBar(
         selectedIndex: 0,
         onDestinationSelected: (index) {
-          if (index == 1) {
-            _openPantry();
-          } else if (index != 0) {
-            _showComingSoon();
-          }
+          navigateToTab(
+            context,
+            householdId: widget.householdId,
+            from: 0,
+            to: index,
+          );
         },
-        destinations: const [
-          NavigationDestination(
-            icon: Icon(Icons.home_outlined),
-            selectedIcon: Icon(Icons.home),
-            label: 'Start',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.kitchen_outlined),
-            selectedIcon: Icon(Icons.kitchen),
-            label: 'Spiżarnia',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.shopping_cart_outlined),
-            label: 'Lista zakupów',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.menu_book_outlined),
-            label: 'Przepisy',
-          ),
-        ],
       ),
     );
   }
@@ -323,7 +306,12 @@ class _HomeScreenState extends State<HomeScreen> {
         const SizedBox(width: 12),
         Expanded(
           child: OutlinedButton.icon(
-            onPressed: _showComingSoon,
+            onPressed: () => navigateToTab(
+              context,
+              householdId: widget.householdId,
+              from: 0,
+              to: 2,
+            ),
             icon: const Icon(Icons.shopping_basket_outlined),
             label: const Text('Lista zakupów'),
           ),

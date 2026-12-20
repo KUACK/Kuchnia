@@ -4,9 +4,11 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 
+import '../widgets/app_nav_bar.dart';
 import 'add_product_screen.dart';
 import 'edit_product_screen.dart';
 import 'product_details_screen.dart';
+import '../navigation/app_navigation.dart';
 
 class _PendingDelete {
   final DocumentReference<Map<String, dynamic>> reference;
@@ -35,9 +37,10 @@ class _PantryScreenState extends State<PantryScreen> {
   late final Stream<QuerySnapshot<Map<String, dynamic>>> _productsStream;
   Timer? _dateTimer;
   bool _isBusy = false;
-  ScaffoldMessengerState? _messenger;
 
   final Map<String, _PendingDelete> _pendingDeletes = {};
+  String? _undoId;
+  String _undoName = '';
 
   @override
   void initState() {
@@ -57,16 +60,8 @@ class _PantryScreenState extends State<PantryScreen> {
   }
 
   @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    _messenger = ScaffoldMessenger.of(context);
-  }
-
-  @override
   void dispose() {
     _dateTimer?.cancel();
-
-    final hadPending = _pendingDeletes.isNotEmpty;
 
     for (final pending in _pendingDeletes.values) {
       pending.timer.cancel();
@@ -74,14 +69,6 @@ class _PantryScreenState extends State<PantryScreen> {
     }
 
     _pendingDeletes.clear();
-
-    final messenger = _messenger;
-
-    if (hadPending && messenger != null) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        messenger.clearSnackBars();
-      });
-    }
 
     super.dispose();
   }
@@ -151,7 +138,6 @@ class _PantryScreenState extends State<PantryScreen> {
     if (_pendingDeletes.containsKey(id)) return;
 
     final name = _text(document.data()['productName'], 'Produkt bez nazwy');
-    final messenger = ScaffoldMessenger.of(context);
 
     final timer = Timer(_undoDuration, () {
       _commitDelete(id);
@@ -159,22 +145,9 @@ class _PantryScreenState extends State<PantryScreen> {
 
     setState(() {
       _pendingDeletes[id] = _PendingDelete(document.reference, timer);
+      _undoId = id;
+      _undoName = name;
     });
-
-    messenger.hideCurrentSnackBar();
-    messenger.showSnackBar(
-      SnackBar(
-        content: Text('Usunięto: $name'),
-        duration: _undoDuration,
-        action: SnackBarAction(
-          label: 'Cofnij',
-          onPressed: () {
-            if (!mounted) return;
-            _undoDelete(id);
-          },
-        ),
-      ),
-    );
   }
 
   void _undoDelete(String id) {
@@ -186,6 +159,10 @@ class _PantryScreenState extends State<PantryScreen> {
 
     setState(() {
       _pendingDeletes.remove(id);
+
+      if (_undoId == id) {
+        _undoId = null;
+      }
     });
   }
 
@@ -193,6 +170,12 @@ class _PantryScreenState extends State<PantryScreen> {
     final pending = _pendingDeletes[id];
 
     if (pending == null) return;
+
+    if (mounted && _undoId == id) {
+      setState(() {
+        _undoId = null;
+      });
+    }
 
     try {
       await pending.reference.delete();
@@ -248,6 +231,10 @@ class _PantryScreenState extends State<PantryScreen> {
     }
 
     return false;
+  }
+
+  void _onNavTap(int index) {
+    navigateToTab(context, householdId: widget.householdId, from: 1, to: index);
   }
 
   DateTime? _expirationDate(Map<String, dynamic> data) {
@@ -367,7 +354,7 @@ class _PantryScreenState extends State<PantryScreen> {
     return ColoredBox(
       color: color.withValues(alpha: 0.12),
       child: Center(
-        child: Icon(_categoryIcon(category), color: color, size: 34),
+        child: Icon(_categoryIcon(category), color: color, size: 28),
       ),
     );
   }
@@ -376,9 +363,9 @@ class _PantryScreenState extends State<PantryScreen> {
     final imageUrl = _imageUrl(data);
 
     return SizedBox.square(
-      dimension: 76,
+      dimension: 56,
       child: ClipRRect(
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(12),
         child: imageUrl == null
             ? _categoryPlaceholder(category)
             : ColoredBox(
@@ -435,29 +422,24 @@ class _PantryScreenState extends State<PantryScreen> {
       }
     }
 
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.10),
-        borderRadius: BorderRadius.circular(10),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, size: 16, color: color),
-          const SizedBox(width: 6),
-          Flexible(
-            child: Text(
-              label,
-              style: TextStyle(
-                color: color,
-                fontSize: 12,
-                fontWeight: FontWeight.w600,
-              ),
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(icon, size: 14, color: color),
+        const SizedBox(width: 4),
+        Flexible(
+          child: Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              color: color,
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
             ),
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 
@@ -469,10 +451,10 @@ class _PantryScreenState extends State<PantryScreen> {
   }) {
     return Container(
       alignment: alignment,
-      padding: const EdgeInsets.symmetric(horizontal: 24),
+      padding: const EdgeInsets.symmetric(horizontal: 20),
       decoration: BoxDecoration(
         color: color,
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(16),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -500,68 +482,60 @@ class _PantryScreenState extends State<PantryScreen> {
     final category = _text(data['category'], 'Inne');
     final date = _expirationDate(data);
 
+    final quantity = _quantityLabel(data);
+    final details = date == null
+        ? quantity
+        : '$quantity · ${_formatDate(date)}';
+
     final card = Card(
       margin: EdgeInsets.zero,
       elevation: 0,
       color: colors.surfaceContainerLow,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(16),
         side: BorderSide(color: colors.outlineVariant),
       ),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: () => _openDetails(document),
         child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+          child: Row(
             children: [
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  _buildThumbnail(data, category),
-                  const SizedBox(width: 14),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          name,
-                          style: Theme.of(context).textTheme.titleMedium
-                              ?.copyWith(fontWeight: FontWeight.w600),
-                        ),
-                        const SizedBox(height: 8),
-                        Text(
-                          _quantityLabel(data),
-                          style: Theme.of(context).textTheme.bodyMedium,
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(width: 4),
-                  Icon(
-                    Icons.chevron_right,
-                    color: colors.onSurfaceVariant,
-                    size: 20,
-                  ),
-                ],
-              ),
-              const SizedBox(height: 14),
-              Wrap(
-                spacing: 12,
-                runSpacing: 8,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  _buildExpiry(date),
-                  if (date != null)
+              _buildThumbnail(data, category),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
                     Text(
-                      _formatDate(date),
+                      name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      details,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         color: colors.onSurfaceVariant,
                         fontSize: 12,
                       ),
                     ),
-                ],
+                    const SizedBox(height: 3),
+                    _buildExpiry(date),
+                  ],
+                ),
+              ),
+              Icon(
+                Icons.chevron_right,
+                color: colors.onSurfaceVariant,
+                size: 18,
               ),
             ],
           ),
@@ -586,6 +560,47 @@ class _PantryScreenState extends State<PantryScreen> {
       ),
       confirmDismiss: (direction) => _handleSwipe(document, direction),
       child: card,
+    );
+  }
+
+  Widget _buildUndoBar() {
+    final id = _undoId;
+
+    if (id == null) return const SizedBox.shrink();
+
+    final colors = Theme.of(context).colorScheme;
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+      child: Material(
+        color: colors.inverseSurface,
+        borderRadius: BorderRadius.circular(14),
+        child: Padding(
+          padding: const EdgeInsets.only(left: 16, right: 4),
+          child: Row(
+            children: [
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 12),
+                  child: Text(
+                    'Usunięto: $_undoName',
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(color: colors.onInverseSurface),
+                  ),
+                ),
+              ),
+              TextButton(
+                onPressed: () => _undoDelete(id),
+                style: TextButton.styleFrom(
+                  foregroundColor: colors.inversePrimary,
+                ),
+                child: const Text('Cofnij'),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 
@@ -628,6 +643,94 @@ class _PantryScreenState extends State<PantryScreen> {
     );
   }
 
+  Widget _buildList() {
+    return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+      stream: _productsStream,
+      builder: (context, snapshot) {
+        if (snapshot.hasError) {
+          final error = snapshot.error;
+          final code = error is FirebaseException ? error.code : 'nieznany';
+
+          return Center(
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Text(
+                'Nie udało się odczytać produktów.\n\n'
+                'Sprawdź internet i reguły Firestore.\n'
+                'Kod błędu: $code',
+                textAlign: TextAlign.center,
+              ),
+            ),
+          );
+        }
+
+        if (!snapshot.hasData) {
+          return const Center(child: CircularProgressIndicator());
+        }
+
+        final products = snapshot.data!.docs.where((document) {
+          if (_pendingDeletes.containsKey(document.id)) return false;
+
+          final data = document.data();
+
+          if (data['status'] != 'active') return false;
+          if (!widget.onlyExpired) return true;
+
+          final date = _expirationDate(data);
+
+          return date != null && _daysUntil(date) < 0;
+        }).toList();
+
+        products.sort((a, b) {
+          final dateA = _expirationDate(a.data());
+          final dateB = _expirationDate(b.data());
+
+          if (dateA == null && dateB == null) {
+            return a.id.compareTo(b.id);
+          }
+
+          if (dateA == null) return 1;
+          if (dateB == null) return -1;
+
+          final comparison = dateA.compareTo(dateB);
+
+          return comparison != 0 ? comparison : a.id.compareTo(b.id);
+        });
+
+        if (products.isEmpty) {
+          return _buildEmptyState();
+        }
+
+        return Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 700),
+            child: ListView.separated(
+              padding: const EdgeInsets.fromLTRB(12, 12, 12, 100),
+              itemCount: products.length + 1,
+              separatorBuilder: (context, index) {
+                return const SizedBox(height: 8);
+              },
+              itemBuilder: (context, index) {
+                if (index == 0) {
+                  return Padding(
+                    padding: const EdgeInsets.only(left: 4),
+                    child: Text(
+                      'Pozycje: ${products.length} · '
+                      'od najbliższego terminu',
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                  );
+                }
+
+                return _buildProduct(products[index - 1]);
+              },
+            ),
+          ),
+        );
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -639,91 +742,19 @@ class _PantryScreenState extends State<PantryScreen> {
         icon: const Icon(Icons.add),
         label: const Text('Dodaj produkt'),
       ),
+      bottomNavigationBar: widget.onlyExpired
+          ? null
+          : AppNavBar(selectedIndex: 1, onDestinationSelected: _onNavTap),
       body: SafeArea(
-        child: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-          stream: _productsStream,
-          builder: (context, snapshot) {
-            if (snapshot.hasError) {
-              final error = snapshot.error;
-              final code = error is FirebaseException ? error.code : 'nieznany';
-
-              return Center(
-                child: Padding(
-                  padding: const EdgeInsets.all(24),
-                  child: Text(
-                    'Nie udało się odczytać produktów.\n\n'
-                    'Sprawdź internet i reguły Firestore.\n'
-                    'Kod błędu: $code',
-                    textAlign: TextAlign.center,
-                  ),
-                ),
-              );
-            }
-
-            if (!snapshot.hasData) {
-              return const Center(child: CircularProgressIndicator());
-            }
-
-            final products = snapshot.data!.docs.where((document) {
-              if (_pendingDeletes.containsKey(document.id)) return false;
-
-              final data = document.data();
-
-              if (data['status'] != 'active') return false;
-              if (!widget.onlyExpired) return true;
-
-              final date = _expirationDate(data);
-
-              return date != null && _daysUntil(date) < 0;
-            }).toList();
-
-            products.sort((a, b) {
-              final dateA = _expirationDate(a.data());
-              final dateB = _expirationDate(b.data());
-
-              if (dateA == null && dateB == null) {
-                return a.id.compareTo(b.id);
-              }
-
-              if (dateA == null) return 1;
-              if (dateB == null) return -1;
-
-              final comparison = dateA.compareTo(dateB);
-
-              return comparison != 0 ? comparison : a.id.compareTo(b.id);
-            });
-
-            if (products.isEmpty) {
-              return _buildEmptyState();
-            }
-
-            return Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 700),
-                child: ListView.separated(
-                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 110),
-                  itemCount: products.length + 1,
-                  separatorBuilder: (context, index) {
-                    return const SizedBox(height: 12);
-                  },
-                  itemBuilder: (context, index) {
-                    if (index == 0) {
-                      return Padding(
-                        padding: const EdgeInsets.only(bottom: 4),
-                        child: Text(
-                          'Pozycje: ${products.length} · '
-                          'od najbliższego terminu',
-                          style: Theme.of(context).textTheme.bodySmall,
-                        ),
-                      );
-                    }
-
-                    return _buildProduct(products[index - 1]);
-                  },
-                ),
-              ),
-            );
-          },
+        child: Column(
+          children: [
+            AnimatedSize(
+              duration: const Duration(milliseconds: 200),
+              alignment: Alignment.topCenter,
+              child: _buildUndoBar(),
+            ),
+            Expanded(child: _buildList()),
+          ],
         ),
       ),
     );
