@@ -15,13 +15,19 @@ service cloud.firestore {
     function validName(name) {
       return name is string && name.size() > 0 && name.size() <= 80;
     }
+    function validCategory(category) {
+      return category in [
+        'Nabiał', 'Mięso i ryby', 'Warzywa', 'Owoce',
+        'Pieczywo', 'Produkty suche', 'Napoje', 'Inne'
+      ];
+    }
     function activeAfter(id, who) {
       let house = getAfter(home(id)).data;
       return who in house.memberIds && !house.get('paused', false);
     }
 
     match /users/{who} {
-      // Private settings and email are never readable by other members.
+      // Prywatne ustawienia i adres e-mail widzi wyłącznie właściciel konta.
       allow get: if signedIn() && uid() == who;
       function profileFields() {
         let next = request.resource.data;
@@ -52,7 +58,7 @@ service cloud.firestore {
     }
 
     match /invitations/{code} {
-      // A caller must supply the complete code. Listing codes is forbidden.
+      // Pojedynczy kod można odczytać przez 24 godziny. Lista kodów jest niedostępna.
       allow get: if signedIn() && request.time < resource.data.createdAt + duration.value(24, 'h');
       allow create: if signedIn() && code.matches('^[a-zA-Z0-9]{20}$')
         && request.resource.data.keys().hasOnly(['householdId', 'createdAt'])
@@ -114,11 +120,14 @@ service cloud.firestore {
             && ((next.paused == true && getAfter(person(uid())).data.personalHome == id)
               || (next.paused == false && getAfter(person(uid())).data.householdId == id))));
       }
-      allow get: if signedIn() && uid() in resource.data.memberIds;
+      allow read: if signedIn() && uid() in resource.data.memberIds;
       allow create: if signedIn() && request.resource.data.ownerId == uid()
         && request.resource.data.memberIds == [uid()]
         && validName(request.resource.data.name)
+        && request.resource.data.createdAt == request.time
         && request.resource.data.keys().hasOnly(['name','ownerId','memberIds','memberNames','createdAt'])
+        && (!('memberNames' in request.resource.data)
+          || (request.resource.data.memberNames.keys().hasOnly([uid()]) && validDisplay()))
         && getAfter(person(uid())).data.householdId == id;
       allow update: if signedIn() && (
         (uid() in resource.data.memberIds && (
@@ -127,27 +136,93 @@ service cloud.firestore {
         || join());
 
       match /pantry_items/{item} {
+        function validPackaging(data) {
+          let fields = ['packageSize', 'packageCount'];
+          return !data.keys().hasAny(fields) || (
+            data.keys().hasAll(fields)
+            && data.packageSize is number
+            && data.packageSize > 0 && data.packageSize <= 1000000
+            && data.packageCount is int
+            && data.packageCount >= 1 && data.packageCount <= 1000000
+            && data.quantity == data.packageSize * data.packageCount
+          );
+        }
+        function validImage(data) {
+          let fields = ['imageUrl', 'imageSource', 'imageSourceUrl'];
+          return !data.keys().hasAny(fields) || (
+            data.keys().hasAll(fields)
+            && data.imageUrl is string && data.imageUrl.size() <= 2048
+            && data.imageUrl.matches('https://images[.]openfoodfacts[.]org/images/products/[^?#]+')
+            && data.imageSource == 'open_food_facts'
+            && data.imageSourceUrl is string && data.imageSourceUrl.size() <= 200
+            && data.imageSourceUrl.matches(
+              'https://world[.]openfoodfacts[.]org/product/([0-9]{8}|[0-9]{12}|[0-9]{13}|[0-9]{14})'
+            )
+          );
+        }
+        function validProduct(data) {
+          let requiredFields = [
+            'productName', 'category', 'quantity', 'unit', 'storageLocation',
+            'expirationDate', 'createdAt', 'updatedAt', 'createdBy', 'source', 'status'
+          ];
+          let optionalFields = ['packageSize', 'packageCount', 'imageUrl', 'imageSource', 'imageSourceUrl'];
+          return data.keys().hasAll(requiredFields)
+            && data.keys().hasOnly(requiredFields.concat(optionalFields))
+            && data.productName is string && data.productName.size() > 0 && data.productName.size() <= 120
+            && validCategory(data.category)
+            && data.quantity is number && data.quantity > 0 && data.quantity <= 1000000
+            && data.unit in ['szt.', 'g', 'kg', 'ml', 'l']
+            && data.storageLocation in ['Lodówka', 'Zamrażarka', 'Szafka', 'Inne']
+            && (data.expirationDate == null || data.expirationDate is timestamp)
+            && data.updatedAt == request.time
+            && validPackaging(data) && validImage(data);
+        }
+
         allow read, delete: if member(id);
-        allow create: if member(id) && request.resource.data.createdBy == uid();
-        allow update: if member(id) && !request.resource.data.diff(resource.data)
-          .affectedKeys().hasAny(['createdBy','createdAt']);
+        allow create: if member(id) && validProduct(request.resource.data)
+          && request.resource.data.createdBy == uid()
+          && request.resource.data.createdAt == request.time
+          && request.resource.data.source == 'manual'
+          && request.resource.data.status == 'active';
+        allow update: if member(id) && resource.data.status == 'active'
+          && changedOnly([
+            'productName', 'category', 'quantity', 'unit', 'storageLocation', 'expirationDate',
+            'updatedAt', 'packageSize', 'packageCount', 'imageUrl', 'imageSource', 'imageSourceUrl'
+          ])
+          && validProduct(request.resource.data)
+          && (!resource.data.keys().hasAny(['packageSize', 'packageCount'])
+            || request.resource.data.keys().hasAll(['packageSize', 'packageCount']));
       }
 
       match /shopping_items/{item} {
-        function recordedAddition() {
-          let next = request.resource.data;
-          return next.lastAddedBy == uid() && next.lastAddedAt == request.time && next.bought == false;
+        function validItem(data) {
+          let requiredFields = ['name', 'category', 'bought', 'createdAt', 'updatedAt', 'createdBy'];
+          let optionalFields = ['quantity', 'lastAddedBy', 'lastAddedAt'];
+          return data.keys().hasAll(requiredFields)
+            && data.keys().hasOnly(requiredFields.concat(optionalFields))
+            && validName(data.name) && validCategory(data.category)
+            && (!('quantity' in data) || (data.quantity is string && data.quantity.size() <= 30))
+            && data.bought is bool && data.updatedAt == request.time;
         }
+        function withoutAddition(data) {
+          return !data.keys().hasAny(['lastAddedAt', 'lastAddedBy']);
+        }
+        function recordedAddition(data) {
+          return data.lastAddedBy == uid() && data.lastAddedAt == request.time && !data.bought;
+        }
+
         allow read, delete: if member(id);
-        allow create: if member(id) && request.resource.data.createdBy == uid()
-          && validName(request.resource.data.name)
-          && (!request.resource.data.keys().hasAny(['lastAddedAt','lastAddedBy']) || recordedAddition());
-        allow update: if member(id) && validName(request.resource.data.name)
-          && changedOnly(['name','category','quantity','updatedAt','bought','lastAddedAt','lastAddedBy'])
-          && (changedOnly(['name','category','quantity','updatedAt','bought'])
-            || (resource.data.bought == true && recordedAddition())
-            || (request.resource.data.bought == true &&
-              !request.resource.data.keys().hasAny(['lastAddedAt','lastAddedBy'])));
+        // Starsze wersje aplikacji zapisują pozycje bez pól powiadomień.
+        allow create: if member(id) && validItem(request.resource.data)
+          && request.resource.data.createdBy == uid()
+          && request.resource.data.createdAt == request.time
+          && (withoutAddition(request.resource.data) || recordedAddition(request.resource.data));
+        // Edycja zachowuje autora. Ponowne dodanie zapisuje osobę, która przywróciła produkt.
+        allow update: if member(id) && validItem(request.resource.data)
+          && changedOnly(['name', 'category', 'quantity', 'updatedAt', 'bought', 'lastAddedAt', 'lastAddedBy'])
+          && (changedOnly(['name', 'category', 'quantity', 'updatedAt', 'bought'])
+            || (resource.data.bought == true && recordedAddition(request.resource.data))
+            || (request.resource.data.bought == true && withoutAddition(request.resource.data)));
       }
     }
   }
