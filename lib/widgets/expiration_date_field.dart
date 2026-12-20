@@ -9,7 +9,6 @@ class ExpirationDateField extends StatelessWidget {
   final bool enabled;
   final ValueChanged<DateTime> onDateSelected;
   final VoidCallback onWithoutExpirationDate;
-  final VoidCallback? onScanRequested;
 
   const ExpirationDateField({
     super.key,
@@ -18,7 +17,6 @@ class ExpirationDateField extends StatelessWidget {
     required this.enabled,
     required this.onDateSelected,
     required this.onWithoutExpirationDate,
-    this.onScanRequested,
   });
 
   String _formatDate(DateTime value) {
@@ -77,17 +75,6 @@ class ExpirationDateField extends StatelessWidget {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final reducedMotion = MediaQuery.disableAnimationsOf(context);
-    final calendar = SecondaryAction(
-      onPressed: enabled ? () => _chooseDate(context) : null,
-      icon: LucideIcons.calendarDays,
-      label: 'Wybierz datę',
-    );
-    final camera = SecondaryAction(
-      onPressed: enabled ? onScanRequested : null,
-      icon: LucideIcons.camera,
-      label: 'Odczytaj datę',
-    );
-
     Widget shortcut(String label, bool selected, VoidCallback select) {
       return ChoiceChip(
         label: Text(label),
@@ -154,27 +141,11 @@ class ExpirationDateField extends StatelessWidget {
           ],
         ),
         const SizedBox(height: 12),
-        if (onScanRequested == null)
-          calendar
-        else
-          LayoutBuilder(
-            builder: (context, constraints) {
-              if (constraints.maxWidth <
-                  112 + MediaQuery.textScalerOf(context).scale(15) * 14) {
-                return Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [calendar, const SizedBox(height: 8), camera],
-                );
-              }
-              return Row(
-                children: [
-                  Expanded(child: calendar),
-                  const SizedBox(width: 8),
-                  Expanded(child: camera),
-                ],
-              );
-            },
-          ),
+        SecondaryAction(
+          onPressed: enabled ? () => _chooseDate(context) : null,
+          icon: LucideIcons.calendarDays,
+          label: 'Wybierz datę',
+        ),
         const SizedBox(height: 8),
         Wrap(
           spacing: 8,

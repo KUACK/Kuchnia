@@ -43,12 +43,50 @@ class AppNavBar extends StatelessWidget {
                 tooltip: 'Lista zakupów',
               ),
             ),
-            const NavigationDestination(
-              icon: Icon(LucideIcons.bookOpen),
-              label: 'Przepisy',
+            Semantics(
+              label: 'Przepisy, wkrótce',
+              button: true,
+              excludeSemantics: true,
+              onTap: () => onDestinationSelected(3),
+              child: const NavigationDestination(
+                icon: _RecipesIcon(),
+                label: 'Przepisy',
+                tooltip: 'Przepisy, wkrótce',
+              ),
             ),
           ],
         ),
+      ],
+    );
+  }
+}
+
+class _RecipesIcon extends StatelessWidget {
+  const _RecipesIcon();
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        MediaQuery.withClampedTextScaling(
+          maxScaleFactor: 1.3,
+          child: Badge(
+            backgroundColor: theme.colorScheme.primaryContainer,
+            textColor: theme.colorScheme.onPrimaryContainer,
+            textStyle: theme.textTheme.labelSmall!.copyWith(
+              fontSize: 10,
+              fontWeight: FontWeight.w700,
+              letterSpacing: 0,
+              height: 1.1,
+            ),
+            padding: const EdgeInsets.symmetric(horizontal: 7),
+            label: const Text('Wkrótce'),
+          ),
+        ),
+        const SizedBox(height: 2),
+        const Icon(LucideIcons.bookOpen, size: 20),
       ],
     );
   }

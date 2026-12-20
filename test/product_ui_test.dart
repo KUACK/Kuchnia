@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kuchnia/screens/add_product_screen.dart';
+import 'package:kuchnia/screens/edit_product_screen.dart';
 import 'package:kuchnia/services/open_food_facts_service.dart';
 import 'package:kuchnia/theme/kuchnia_theme.dart';
 import 'package:kuchnia/widgets/app_nav_bar.dart';
@@ -188,6 +189,8 @@ void main() {
           expect(find.text('Wielkość opakowania'), findsOneWidget);
           expect(find.text('Jednostka'), findsOneWidget);
           expect(find.byType(ChoiceChip), findsNWidgets(5));
+          expect(find.text('Wybierz datę'), findsOneWidget);
+          expect(find.text('Odczytaj datę'), findsNothing);
           expect(find.text('Wyszukaj po kodzie').hitTestable(), findsOneWidget);
           expect(find.text('Zapisz produkt').hitTestable(), findsOneWidget);
           expect(tester.takeException(), isNull);
@@ -218,10 +221,28 @@ void main() {
     }
   }
 
-  testWidgets('Skróty daty i skanowanie zachowują swoje akcje', (tester) async {
+  testWidgets(
+    'Edycja produktu udostępnia kalendarz bez odczytu daty aparatem',
+    (tester) async {
+      size(tester, 390);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: kuchniaTheme(Brightness.light),
+          home: const EditProductScreen(
+            householdId: 'test',
+            productId: 'test',
+            initialData: {'productName': 'Mleko', 'quantity': 1, 'unit': 'l'},
+          ),
+        ),
+      );
+      expect(find.text('Wybierz datę'), findsOneWidget);
+      expect(find.text('Odczytaj datę'), findsNothing);
+    },
+  );
+
+  testWidgets('Skróty daty i kalendarz zachowują swoje akcje', (tester) async {
     size(tester, 390);
     DateTime? selection;
-    var scans = 0;
     var cleared = false;
     await tester.pumpWidget(
       MaterialApp(
@@ -234,7 +255,6 @@ void main() {
               withoutExpirationDate: false,
               enabled: true,
               onDateSelected: (date) => selection = date,
-              onScanRequested: () => scans++,
               onWithoutExpirationDate: () => cleared = true,
             ),
           ),
@@ -248,9 +268,7 @@ void main() {
       expect(selection, DateTime(now.year, now.month, now.day + days));
     }
     await tester.tap(find.text('Bez terminu'));
-    await tester.tap(find.text('Odczytaj datę'));
     expect(cleared, isTrue);
-    expect(scans, 1);
     await tester.tap(find.text('Wybierz datę'));
     await tester.pumpAndSettle();
     expect(find.byType(DatePickerDialog), findsOneWidget);
@@ -318,6 +336,8 @@ void main() {
         ),
       ),
     );
+    expect(find.text('Wkrótce'), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp('Przepisy, wkrótce')), findsOneWidget);
     await tester.tap(find.text('Dodaj produkt'));
     for (final label in ['Start', 'Spiżarnia', 'Zakupy', 'Przepisy']) {
       await tester.tap(find.text(label));
