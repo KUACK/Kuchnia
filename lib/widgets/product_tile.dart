@@ -185,7 +185,7 @@ class ProductTile extends StatelessWidget {
                 ),
               Padding(
                 padding: dense
-                    ? const EdgeInsets.symmetric(horizontal: 12, vertical: 8)
+                    ? const EdgeInsets.symmetric(horizontal: 12, vertical: 6)
                     : EdgeInsets.all(featured ? 18 : 14),
                 child: LayoutBuilder(
                   builder: (context, constraints) {

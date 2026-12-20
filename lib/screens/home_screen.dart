@@ -4,6 +4,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../models/product_lists.dart';
 import '../widgets/app_nav_bar.dart';
 import '../widgets/home_dashboard.dart';
 import '../widgets/product_actions.dart';
@@ -18,9 +19,6 @@ class HomeScreen extends StatefulWidget {
   final String householdId;
 
   const HomeScreen({super.key, required this.householdId});
-
-  // The seven-day list is independent of the three-day warning threshold.
-  static bool isUpcoming(int? days) => days != null && days >= 0 && days < 7;
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -175,16 +173,10 @@ class _HomeScreenState extends State<HomeScreen> {
             return date != null && _daysUntil(date) < 0;
           }).toList();
 
-          final upcoming = products.where((product) {
-            final date = product.expirationDate;
-
-            return HomeScreen.isUpcoming(
-              date == null ? null : _daysUntil(date),
-            );
-          }).toList();
-
-          upcoming.sort(
-            (a, b) => a.expirationDate!.compareTo(b.expirationDate!),
+          final upcoming = homeProducts(
+            products,
+            now: DateTime.now(),
+            expirationOf: (product) => product.expirationDate,
           );
 
           return SafeArea(

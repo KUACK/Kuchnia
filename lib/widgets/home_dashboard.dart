@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../models/product_lists.dart';
+
 class HomeDashboard extends StatelessWidget {
   const HomeDashboard({
     super.key,
@@ -18,6 +20,10 @@ class HomeDashboard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final heading = Padding(
+      padding: const EdgeInsets.only(top: 8, bottom: 14),
+      child: Text('Najbliższe terminy', style: theme.textTheme.titleLarge),
+    );
     final footer = Column(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -41,40 +47,56 @@ class HomeDashboard extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 20),
       child: LayoutBuilder(
         builder: (context, constraints) {
+          if (productCount <= homePreviewSize) {
+            // Static rows. Only the entire page can move if the content
+            // cannot fit, for example with large accessibility text.
+            return SingleChildScrollView(
+              primary: false,
+              physics: const ClampingScrollPhysics(),
+              child: ConstrainedBox(
+                constraints: BoxConstraints(minHeight: constraints.maxHeight),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        heading,
+                        if (productCount == 0)
+                          Material(
+                            color: theme.colorScheme.surfaceContainerLow,
+                            borderRadius: BorderRadius.circular(24),
+                            child: const Padding(
+                              padding: EdgeInsets.all(24),
+                              child: Text(
+                                'Brak produktów z nadchodzącym terminem ważności.',
+                                textAlign: TextAlign.center,
+                              ),
+                            ),
+                          ),
+                        for (var i = 0; i < productCount; i++)
+                          _buildRow(context, i),
+                      ],
+                    ),
+                    footer,
+                  ],
+                ),
+              ),
+            );
+          }
+
           // On very short screens let the controls scroll with the list
           // so they cannot crowd the products out of the viewport.
           final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
           final pinFooter = constraints.maxHeight >= 120 + 160 * scale;
           final list = CustomScrollView(
             slivers: [
-              SliverToBoxAdapter(
-                child: Padding(
-                  padding: const EdgeInsets.only(top: 8, bottom: 14),
-                  child: Text(
-                    'Najbliższe terminy',
-                    style: theme.textTheme.titleLarge,
-                  ),
-                ),
+              SliverToBoxAdapter(child: heading),
+              SliverList.builder(
+                itemCount: productCount,
+                itemBuilder: _buildRow,
               ),
-              if (productCount == 0)
-                SliverToBoxAdapter(
-                  child: Material(
-                    color: theme.colorScheme.surfaceContainerLow,
-                    borderRadius: BorderRadius.circular(24),
-                    child: const Padding(
-                      padding: EdgeInsets.all(24),
-                      child: Text(
-                        'Żaden produkt nie traci ważności w ciągu najbliższych 7 dni.',
-                        textAlign: TextAlign.center,
-                      ),
-                    ),
-                  ),
-                )
-              else
-                SliverList.builder(
-                  itemCount: productCount,
-                  itemBuilder: _buildRow,
-                ),
               if (!pinFooter) SliverToBoxAdapter(child: footer),
             ],
           );

@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kuchnia/screens/add_product_screen.dart';
-import 'package:kuchnia/screens/home_screen.dart';
 import 'package:kuchnia/services/open_food_facts_service.dart';
 import 'package:kuchnia/theme/kuchnia_theme.dart';
 import 'package:kuchnia/widgets/app_nav_bar.dart';
@@ -27,11 +26,6 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
     addTearDown(tester.view.resetPhysicalSize);
   }
-
-  test('Start uwzględnia wyłącznie dzisiaj i kolejnych sześć dni', () {
-    final days = <int?>[null, -1, 0, 1, 2, 3, 4, 5, 6, 7, 15];
-    expect(days.where(HomeScreen.isUpcoming), [0, 1, 2, 3, 4, 5, 6]);
-  });
 
   testWidgets('Spiżarnia: sześć przykładowych pozycji mieści się w 477 dp', (
     tester,
@@ -131,6 +125,16 @@ void main() {
       );
       expect(editY - statsY, inInclusiveRange(50, 70));
 
+      await showProducts(3);
+      expect(find.byType(SliverList), findsNothing);
+      final firstY = tester.getCenter(find.text('Produkt 0')).dy;
+      await tester.drag(find.text('Produkt 0'), const Offset(0, -180));
+      await tester.pumpAndSettle();
+      expect(tester.getCenter(find.text('Produkt 0')).dy, firstY);
+      expect(tester.getCenter(stats).dy, statsY);
+
+      await showProducts(4);
+      expect(find.byType(SliverList), findsOneWidget);
       await showProducts(19);
       expect(tester.getCenter(find.text('Produkt 2')).dy, lessThan(statsY));
       await tester.scrollUntilVisible(find.text('Produkt 18'), 250);
@@ -140,6 +144,12 @@ void main() {
       expect(tester.getCenter(edit).dy, editY);
       await tester.tap(edit);
       expect(edited, isTrue);
+
+      await showProducts(3);
+      expect(tester.getCenter(find.text('Produkt 0')).dy, firstY);
+      await showProducts(0);
+      expect(find.textContaining('Brak produktów'), findsOneWidget);
+      expect(tester.getCenter(stats).dy, statsY);
     },
   );
 

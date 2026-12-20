@@ -4,6 +4,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../models/product_lists.dart';
 import '../widgets/app_nav_bar.dart';
 import '../widgets/product_actions.dart';
 import '../widgets/product_header.dart';
@@ -509,65 +510,79 @@ class _PantryScreenState extends State<PantryScreen> {
           return date != null && _daysUntil(date) < 0;
         }).toList();
 
-        products.sort((a, b) {
-          final dateA = _expirationDate(a.data());
-          final dateB = _expirationDate(b.data());
-
-          if (dateA == null && dateB == null) {
-            return a.id.compareTo(b.id);
-          }
-
-          if (dateA == null) return 1;
-          if (dateB == null) return -1;
-
-          final comparison = dateA.compareTo(dateB);
-
-          return comparison != 0 ? comparison : a.id.compareTo(b.id);
-        });
-
         if (products.isEmpty) {
           return Center(
             child: SingleChildScrollView(child: _buildEmptyState()),
           );
         }
 
+        final groups = pantryGroups(
+          products,
+          expirationOf: (document) => _expirationDate(document.data()),
+          categoryOf: (document) => _text(document.data()['category'], 'Inne'),
+          idOf: (document) => document.id,
+        );
+        final theme = Theme.of(context);
+        final colors = theme.colorScheme;
         return Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 700),
-            child: ListView.builder(
-              padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
-              itemCount: products.length + 1,
-              itemBuilder: (context, index) {
-                final colors = Theme.of(context).colorScheme;
-                if (index == 0) {
-                  return Padding(
-                    padding: const EdgeInsets.only(bottom: 12),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 20),
+              child: CustomScrollView(
+                slivers: [
+                  SliverToBoxAdapter(
                     child: Text(
-                      'Pozycje: ${products.length} · od najbliższego terminu',
-                      style: Theme.of(context).textTheme.bodyMedium!.copyWith(
+                      'Pozycje: ${products.length} · kategorie według terminu',
+                      style: theme.textTheme.bodyMedium!.copyWith(
                         color: colors.onSurfaceVariant,
                       ),
                     ),
-                  );
-                }
-                final last = index == products.length;
-                const radius = Radius.circular(24);
-                return ClipRRect(
-                  borderRadius: BorderRadius.vertical(
-                    top: index == 1 ? radius : Radius.zero,
-                    bottom: last ? radius : Radius.zero,
                   ),
-                  child: ColoredBox(
-                    color: colors.surfaceContainerLow,
-                    child: Column(
-                      children: [
-                        _buildProduct(products[index - 1]),
-                        if (!last) const Divider(indent: 66, endIndent: 12),
-                      ],
+                  for (final group in groups.entries) ...[
+                    SliverToBoxAdapter(
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(2, 8, 2, 4),
+                        child: Semantics(
+                          header: true,
+                          child: Text(
+                            group.key,
+                            style: theme.textTheme.titleMedium!.copyWith(
+                              fontSize: 14,
+                              height: 1.15,
+                              color: colors.primary,
+                            ),
+                          ),
+                        ),
+                      ),
                     ),
-                  ),
-                );
-              },
+                    SliverList.builder(
+                      itemCount: group.value.length,
+                      itemBuilder: (context, index) {
+                        final last = index == group.value.length - 1;
+                        const radius = Radius.circular(20);
+                        return ClipRRect(
+                          borderRadius: BorderRadius.vertical(
+                            top: index == 0 ? radius : Radius.zero,
+                            bottom: last ? radius : Radius.zero,
+                          ),
+                          child: ColoredBox(
+                            color: colors.surfaceContainerLow,
+                            child: Column(
+                              children: [
+                                _buildProduct(group.value[index]),
+                                if (!last)
+                                  const Divider(indent: 66, endIndent: 12),
+                              ],
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                  ],
+                  const SliverToBoxAdapter(child: SizedBox(height: 8)),
+                ],
+              ),
             ),
           ),
         );
